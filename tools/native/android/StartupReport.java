@@ -8,8 +8,8 @@ final class StartupReport {
         java.util.regex.Matcher result = java.util.regex.Pattern.compile(
             "\\b(vk[A-Z][A-Za-z0-9_]{1,80})(?:\\(count\\))? failed with VkResult (-?[0-9]{1,10})\\b").matcher(message);
         if (result.find()) return result.group(1) + " failed with VkResult " + result.group(2);
-        if (message.contains("needs Vulkan 1.2") || message.contains("requires Vulkan 1.2"))
-            return "The renderer requires Vulkan 1.2 or newer; the candidate device does not meet this requirement.";
+        if (message.contains("needs Vulkan 1.1") || message.contains("requires Vulkan 1.1"))
+            return "The renderer requires Vulkan 1.1 or newer; the candidate device does not meet this requirement.";
         String[] recognized = {
             "native PICA texture exceeds the per-frame upload arena",
             "native PICA texture upload size is invalid",

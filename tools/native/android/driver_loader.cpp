@@ -70,12 +70,12 @@ Java_org_triaevum_android_GraphicsDriver_inspect(JNIEnv* env, jclass) {
         return nullptr;
     };
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.apiVersion = VK_API_VERSION_1_2;
+    app.apiVersion = VK_API_VERSION_1_1;
     VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     info.pApplicationInfo = &app;
     VkInstance instance{};
     if (vkCreateInstance(&info, nullptr, &instance) != VK_SUCCESS)
-        return fail("This driver cannot create a Vulkan 1.2 instance.");
+        return fail("This driver cannot create a Vulkan 1.1 instance.");
     uint32_t count = 0;
     VkResult result = vkEnumeratePhysicalDevices(instance, &count, nullptr);
     if (result != VK_SUCCESS || !count || count > 32) {
@@ -87,11 +87,9 @@ Java_org_triaevum_android_GraphicsDriver_inspect(JNIEnv* env, jclass) {
     jlong values[4]{};
     bool supported = false;
     if (result == VK_SUCCESS) for (uint32_t i = 0; i < count; ++i) {
-        VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-        VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-        properties.pNext = &driver;
-        vkGetPhysicalDeviceProperties2(devices[i], &properties);
-        if (properties.properties.apiVersion < VK_API_VERSION_1_2) continue;
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(devices[i], &properties);
+        if (properties.apiVersion < VK_API_VERSION_1_1) continue;
         uint32_t queueCount = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &queueCount, nullptr);
         if (!queueCount || queueCount > 256) continue;
@@ -107,17 +105,17 @@ Java_org_triaevum_android_GraphicsDriver_inspect(JNIEnv* env, jclass) {
             VkDevice device{};
             if (vkCreateDevice(devices[i], &create, nullptr, &device) != VK_SUCCESS) continue;
             vkDestroyDevice(device, nullptr);
-            values[0] = properties.properties.apiVersion;
-            values[1] = properties.properties.vendorID;
-            values[2] = properties.properties.driverVersion;
-            values[3] = driver.driverID;
+            values[0] = properties.apiVersion;
+            values[1] = properties.vendorID;
+            values[2] = properties.driverVersion;
+            values[3] = 0;
             supported = true;
             break;
         }
         if (supported) break;
     }
     vkDestroyInstance(instance, nullptr);
-    if (!supported) return fail("The selected driver does not provide a usable Vulkan 1.2 graphics device.");
+    if (!supported) return fail("The selected driver does not provide a usable Vulkan 1.1 graphics device.");
     // Confirm the requested file was actually mapped, rather than a loader fallback.
     if (selection != "/") {
         bool mapped = false;

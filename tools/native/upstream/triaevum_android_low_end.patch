@@ -1,0 +1,1754 @@
+diff --git a/runtime/three_ds_recomp/CMakeLists.txt b/runtime/three_ds_recomp/CMakeLists.txt
+index 46739d77..7609c9bb 100644
+--- a/runtime/three_ds_recomp/CMakeLists.txt
++++ b/runtime/three_ds_recomp/CMakeLists.txt
+@@ -90,15 +90,6 @@ cmake_dependent_option(
+ 	OFF)
+ option(THREE_DS_RECOMP_ENABLE_SSSR "Enable FidelityFX SSSR for the native 3DS Vulkan backend" ${THREE_DS_RECOMP_ENABLE_NRI})
+ option(THREE_DS_RECOMP_ENABLE_CACAO "Enable original FidelityFX CACAO alongside GTAO" ${THREE_DS_RECOMP_ENABLE_NRI})
+-# The iMMERSE module (src/fast/immerse: MXAO by Pascal Gilcher) is not covered
+-# by TriAevum's GPL: it stays under the original iMMERSE licence and is used
+-# under the author's explicit permission, granted exclusively to TriAevum (see
+-# src/fast/immerse/LICENSE.md). ON builds it as its own shared library,
+-# triaevum_immerse, which the runtime loads when installed; the runtime is the
+-# same either way and complete without it.
+-cmake_dependent_option(THREE_DS_RECOMP_ENABLE_IMMERSE
+-	"Build the iMMERSE module (MXAO), under its own licence" ON
+-	"THREE_DS_RECOMP_ENABLE_VULKAN;THREE_DS_RECOMP_ENABLE_NRI" OFF)
+ # Brixelizer GI shares the pinned SDK and Vulkan backend with SSSR. Shader
+ # permutations are compiled with the Windows FidelityFX compiler; portable
+ # shader bundles do not carry them yet.
+diff --git a/runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h b/runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h
+index d895271a..d4e628a7 100644
+--- a/runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h
++++ b/runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h
+@@ -33,7 +33,6 @@
+ #include "fast/renderer3ds/pica_gi_geometry.h"
+ #include "fast/oot3d/ambient_occlusion_pass.h"
+ #include "fast/oot3d/cacao_pass.h"
+-#include "fast/oot3d/mxao_pass.h"
+ #if defined(_WIN32) && defined(ENABLE_OOT3D_D3D12_NGX_PROVIDER)
+ #include "fast/oot3d/d3d12_ngx_provider.h"
+ #endif
+@@ -1746,7 +1745,6 @@ class GfxRenderingAPIVulkan final : public GfxRenderingAPI,
+     Oot3d::NriInteropContext mNriInterop;
+     Oot3d::AmbientOcclusionPass mAmbientOcclusionPass;
+     Oot3d::CacaoPass mCacaoPass;
+-    Oot3d::MxaoPass mMxaoPass;
+     Oot3d::FidelityFxSssrPass mFidelityFxSssrPass;
+     Oot3d::HiZDepthPyramidPass mHiZDepthPyramidPass;
+     Oot3d::HiZReflectionPass mHiZReflectionPass;
+diff --git a/runtime/three_ds_recomp/include/fast/backends/oot3d_vulkan_diagnostics.h b/runtime/three_ds_recomp/include/fast/backends/oot3d_vulkan_diagnostics.h
+index 8e928aa5..f95874bb 100644
+--- a/runtime/three_ds_recomp/include/fast/backends/oot3d_vulkan_diagnostics.h
++++ b/runtime/three_ds_recomp/include/fast/backends/oot3d_vulkan_diagnostics.h
+@@ -544,10 +544,6 @@ struct Oot3dVulkanFrameDiagnostics {
+     // Temporal-upscaler guides resampled from the scene target's extent to the
+     // colour input's (the extent they were read at).
+     uint32_t UpscalerGuideResampleCount = 0;
+-    // MXAO executions that accumulated over frames, and those that reprojected
+-    // a valid history.
+-    uint32_t MxaoTemporalPassCount = 0;
+-    uint32_t MxaoTemporalHistoryValidCount = 0;
+     // Boundaries before native UI that resolved TAA/SMAA, and those that could
+     // not because another surface owned them this frame.
+     uint32_t BeforeUiAntiAliasingCount = 0;
+@@ -860,7 +856,6 @@ class Oot3dVulkanDiagnostics {
+                           uint32_t outputWidth, uint32_t outputHeight);
+     void RecordUpscalerGuides(bool resampled, uint32_t guideWidth,
+                               uint32_t guideHeight);
+-    void RecordMxaoTemporal(bool temporal, bool historyValid);
+     void RecordBeforeUiAntiAliasing(bool applied, bool unavailable);
+     void RecordSceneBeforeUi(bool snapshot, bool transferred);
+     void RecordNativeUiOverlay();
+diff --git a/runtime/three_ds_recomp/include/fast/oot3d/ambient_occlusion_composite.h b/runtime/three_ds_recomp/include/fast/oot3d/ambient_occlusion_composite.h
+index fd33a714..691ca9ed 100644
+--- a/runtime/three_ds_recomp/include/fast/oot3d/ambient_occlusion_composite.h
++++ b/runtime/three_ds_recomp/include/fast/oot3d/ambient_occlusion_composite.h
+@@ -33,12 +33,4 @@ ResolveAmbientOcclusionVisibilityRgb(
+ [[nodiscard]] std::string_view
+ AmbientOcclusionCompositeShaderLibrary() noexcept;
+ 
+-// AO debug views (MxaoDebugView): the provider writes a scalar in [0, 1] into
+-// its R32F visibility output, or for a normal view the display colour
+-// n * 0.5 + 0.5 packed as 8/8/7 bits in the mantissa of a float in [1, 2).
+-// `mxao_debug_pack_normal(vec3)` packs; `oot3d_ambient_occlusion_debug_color(
+-// uint view, float value)` gives the colour the scene composite shows.
+-[[nodiscard]] std::string_view
+-AmbientOcclusionDebugShaderLibrary() noexcept;
+-
+ } // namespace Fast::Oot3d
+diff --git a/runtime/three_ds_recomp/include/fast/oot3d/graphics_capabilities.h b/runtime/three_ds_recomp/include/fast/oot3d/graphics_capabilities.h
+index 33e0399a..c6d25eeb 100644
+--- a/runtime/three_ds_recomp/include/fast/oot3d/graphics_capabilities.h
++++ b/runtime/three_ds_recomp/include/fast/oot3d/graphics_capabilities.h
+@@ -42,7 +42,6 @@ enum class GraphicsCapability : uint8_t {
+     ExclusiveFullscreen,
+     NativeSurfaceLighting,
+     BrixelizerGlobalIllumination,
+-    ImmerseMxao,
+     // Screen-space diffuse GI (fast/renderer/diffuse_gi_pass.h on this device).
+     ScreenSpaceGlobalIllumination,
+ };
+diff --git a/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings.h b/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings.h
+index ebbc0a91..946fc278 100644
+--- a/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings.h
++++ b/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings.h
+@@ -28,35 +28,7 @@ enum class FrameRateMode : uint8_t {
+     // fixed-60 presentation mode. Persistence emits Interpolated2x.
+     Fixed60 = Interpolated2x,
+ };
+-enum class AmbientOcclusionMode : uint8_t { Off, Gtao, Cacao, Mxao };
+-// iMMERSE MXAO estimators: ground-truth horizons, solid angle, and the
+-// visibility bitmask with a cosine-weighted or solid-angle integral.
+-enum class MxaoEstimator : uint8_t { GroundTruth, SolidAngle, VisibilityBitmask, VisibilityBitmaskSolidAngle };
+-// The surface normal MXAO integrates against: reconstructed from depth, as the
+-// original computes it, or the renderer's normal guide (interpolated vertex
+-// normals, PBR normal maps and texture relief), like the original's Launchpad
+-// normals. Only the depth normal is the plane of the depth samples it tests.
+-// Geometry: the face normal of the visible surface from the geometry guide,
+-// the exact plane of the rasterized triangle (no reconstruction across
+-// silhouettes); from depth where the guide has none.
+-enum class MxaoNormalSource : uint8_t { Depth, Renderer, Geometry };
+-// MXAO debug views, shown by the scene composite in place of the image. Not
+-// saved. Normals are shown in view space (X right, Y up, Z toward the viewer).
+-enum class MxaoDebugView : uint8_t {
+-    Off,
+-    AmbientOcclusion,    // the original's "Show Raw AO": the published visibility
+-    UnfilteredOcclusion, // the estimate before the filter (accumulated when temporal)
+-    Normals,             // the normals in use
+-    RendererNormals,     // the renderer's normal guide
+-    DepthNormals,        // normals reconstructed from depth
+-    NormalDisagreement,  // angle between the two, 0 to 90 degrees
+-    Depth,               // depth over the fade range
+-    EdgeWeight,          // the filter's silhouette / grazing weight
+-    Fade,                // distance fade
+-    HistoryLength,       // temporal accumulation length
+-    FaceNormals,         // the geometry guide's face normals
+-    FaceDisagreement,    // angle between face and depth normals, 0 to 10 degrees
+-};
++enum class AmbientOcclusionMode : uint8_t { Off, Gtao, Cacao };
+ // Relief the AO providers read from each world material's colour texture: its
+ // luminance slope bends the scene's normal guide (and so every guide reader).
+ enum class AoTextureRelief : uint8_t { Off, Subtle, Medium, Strong };
+@@ -285,28 +257,6 @@ struct EffectsSettings {
+     float AoFadeOutTo = 300.0F;
+     float AoSharpness = 0.98F;
+     float AoDetailStrength = 0.5F;
+-    // MXAO's own controls; radius, strength and fade are the shared AO values.
+-    MxaoEstimator MxaoMethod = MxaoEstimator::VisibilityBitmask;
+-    // Low through IDGAF (0-6).
+-    uint8_t MxaoQuality = 1;
+-    uint8_t MxaoFilter = 1;
+-    // Accumulates MXAO over frames with the scene's motion vectors.
+-    bool MxaoTemporal = false;
+-    // Face normals by default: the exact depth plane (the original
+-    // reconstructs it from depth; still selectable).
+-    MxaoNormalSource MxaoNormals = MxaoNormalSource::Geometry;
+-    // The original's Shading Rate: 0 full, 1 half, 2 quarter of the pixels
+-    // estimated per frame; the others keep their previous estimate.
+-    uint8_t MxaoShadingRate = 0;
+-    // The original's "Increase Radius with Distance": a constant screen radius
+-    // (MxaoScreenRadius, the original's Sample Radius) instead of AoRadius.
+-    bool MxaoRadiusGrowsWithDistance = false;
+-    float MxaoScreenRadius = 2.5F;
+-    // The original's exponential Fade Out Distance (depth over the far plane)
+-    // instead of the native fade start/end.
+-    bool MxaoOriginalFade = false;
+-    float MxaoFadeDistance = 0.25F;
+-    MxaoDebugView MxaoDebug = MxaoDebugView::Off;
+     AoTextureRelief AoRelief = AoTextureRelief::Off;
+     ReflectionMode Reflections = ReflectionMode::Off;
+     float ReflectionStrength = 0.65F;
+@@ -325,14 +275,6 @@ struct EffectsSettings {
+     ToonStyleSettings ToonStyle;
+ };
+ 
+-// Whether an effect reads the face normal of the geometry guide: the guide is
+-// then published and declared as that effect's input.
+-[[nodiscard]] constexpr bool EffectsReadFaceNormal(const EffectsSettings& effects) noexcept {
+-    return effects.AmbientOcclusion == AmbientOcclusionMode::Mxao &&
+-           (effects.MxaoNormals == MxaoNormalSource::Geometry || effects.MxaoDebug == MxaoDebugView::FaceNormals ||
+-            effects.MxaoDebug == MxaoDebugView::FaceDisagreement);
+-}
+-
+ struct AzaharTexturePackSettings {
+     bool DumpTextures = false;
+     bool LoadCustomTextures = false;
+@@ -351,7 +293,7 @@ struct GraphicsSettings {
+     uint32_t OutputWidth = 1280;
+     uint32_t OutputHeight = 720;
+     uint32_t RefreshRate = 60;
+-    float InternalResolutionScale = 1.0F;
++    float InternalResolutionScale = 1.5F;
+     AntiAliasingMode AntiAliasing = AntiAliasingMode::Off;
+     uint8_t MsaaSamples = 1;
+     float TaaHistoryWeight = 0.90F;
+diff --git a/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings_window.h b/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings_window.h
+index 91c87097..6affa48d 100644
+--- a/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings_window.h
++++ b/runtime/three_ds_recomp/include/fast/oot3d/graphics_settings_window.h
+@@ -77,11 +77,6 @@ class GraphicsSettingsPanel final {
+     bool DrawLightingSettings(GraphicsSettings&, const GraphicsCapabilities&);
+     bool DrawShadowSettings(GraphicsSettings&, const GraphicsCapabilities&);
+     bool DrawAmbientOcclusionSettings(GraphicsSettings&, const GraphicsCapabilities&);
+-    // MXAO's controls, labelled with the texts of the iMMERSE module
+-    // (fast/oot3d/mxao_settings_panel.cpp); none without the module.
+-    bool DrawMxaoSettings(EffectsSettings&);
+-    // MXAO's credit and licence exception, at the foot of Ambient Occlusion.
+-    void DrawMxaoCredits();
+     bool DrawReflectionSettings(GraphicsSettings&, const GraphicsCapabilities&);
+     bool DrawReflectionMaterialSettings(GraphicsSettings&, const GraphicsCapabilities&);
+     bool DrawToonSettings(GraphicsSettings&, const GraphicsCapabilities&);
+diff --git a/runtime/three_ds_recomp/include/fast/oot3d/render_resolution_policy.h b/runtime/three_ds_recomp/include/fast/oot3d/render_resolution_policy.h
+index 691592a1..4e33680b 100644
+--- a/runtime/three_ds_recomp/include/fast/oot3d/render_resolution_policy.h
++++ b/runtime/three_ds_recomp/include/fast/oot3d/render_resolution_policy.h
+@@ -15,7 +15,7 @@ struct RenderExtent {
+ };
+ 
+ // The smallest internal scale: an upscaler's Ultra Performance renders a third
+-// of the output per axis. The user's own render scale stays within 0.5-2.
++// of the output per axis. The user's manual render scale is 1.50-5.00.
+ inline constexpr float kMinimumUpscalerRenderScale = 1.0F / 3.0F;
+ 
+ // An upscaler renders its output divided by its quality's factor, so its
+@@ -25,13 +25,13 @@ inline constexpr float kMinimumUpscalerRenderScale = 1.0F / 3.0F;
+     if (settings.AntiAliasing == AntiAliasingMode::Upscaler)
+         return std::clamp(1.0F / UpscalerScalingFactor(settings.UpscalerMode),
+                           kMinimumUpscalerRenderScale, 1.0F);
+-    return std::clamp(settings.InternalResolutionScale, 0.5F, 2.0F);
++    return std::clamp(settings.InternalResolutionScale, 1.5F, 5.0F);
+ }
+ 
+ [[nodiscard]] inline RenderExtent ScaleRenderExtent(
+     RenderExtent extent, float scale) {
+     const float sanitized = std::isfinite(scale)
+-        ? std::clamp(scale, kMinimumUpscalerRenderScale, 2.0F) : 1.0F;
++        ? std::clamp(scale, kMinimumUpscalerRenderScale, 5.0F) : 1.0F;
+     return {
+         std::max(1U, static_cast<uint32_t>(std::lround(
+                          static_cast<float>(extent.Width) * sanitized))),
+diff --git a/runtime/three_ds_recomp/include/fast/oot3d/scene_composite_pass.h b/runtime/three_ds_recomp/include/fast/oot3d/scene_composite_pass.h
+index 6f93be9b..74a1f374 100644
+--- a/runtime/three_ds_recomp/include/fast/oot3d/scene_composite_pass.h
++++ b/runtime/three_ds_recomp/include/fast/oot3d/scene_composite_pass.h
+@@ -32,7 +32,7 @@ class SceneCompositePass final {
+                  VkFormat fogGuideFormat, VkImage outlineGeometryGuide, VkFormat outlineGeometryGuideFormat,
+                  VkImage diffuseIllumination, VkFormat diffuseIlluminationFormat, VkImage diffuseAlbedoGuide,
+                  VkFormat diffuseAlbedoGuideFormat, bool globalIlluminationEnabled, float diffuseIntensity,
+-                 bool aoEnabled, uint32_t aoDebugView, bool reflectionsEnabled, float reflectionStrength, uint32_t reflectionDebug,
++                 bool aoEnabled, bool reflectionsEnabled, float reflectionStrength, uint32_t reflectionDebug,
+                  bool outlineEnabled, const ToonStyleSettings& outlineSettings, SceneColorEncoding inputEncoding,
+                  const EffectPassBarrierPlan& barrierPlan);
+     void InvalidateScreenResources();
+diff --git a/runtime/three_ds_recomp/src/CMakeLists.txt b/runtime/three_ds_recomp/src/CMakeLists.txt
+index 0f7d04b4..019ca908 100644
+--- a/runtime/three_ds_recomp/src/CMakeLists.txt
++++ b/runtime/three_ds_recomp/src/CMakeLists.txt
+@@ -70,8 +70,6 @@ endif()
+ target_include_directories(three_ds_recomp_runtime
+     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${INCLUDE_DIR} ${ADDITIONAL_LIB_INCLUDES}
+-    # The interface of the separately licensed iMMERSE module (MIT).
+-    ${CMAKE_CURRENT_SOURCE_DIR}/../module_interface
+ )
+ 
+ #=================== Linking ===================
+@@ -211,11 +209,6 @@ if(THREE_DS_RECOMP_ENABLE_VULKAN)
+         target_link_libraries(three_ds_recomp_runtime PRIVATE oot3d_cacao)
+         target_compile_definitions(three_ds_recomp_runtime PRIVATE ENABLE_OOT3D_CACAO)
+     endif()
+-    # The iMMERSE module is under its own licence (fast/immerse/LICENSE.md):
+-    # a separate shared library the runtime loads when it is installed.
+-    if(THREE_DS_RECOMP_ENABLE_IMMERSE)
+-        include(${CMAKE_CURRENT_SOURCE_DIR}/fast/immerse/immerse.cmake)
+-    endif()
+     # The DLSS module links NVIDIA's NGX SDK under NVIDIA's licence
+     # (fast/dlss/LICENSE.md): a separate shared library the runtime loads when
+     # it is installed. The runtime links nothing of NGX.
+diff --git a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_frame.cpp b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_frame.cpp
+index 6ca6ba92..608eb176 100644
+--- a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_frame.cpp
++++ b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_frame.cpp
+@@ -474,14 +474,9 @@ void GfxRenderingAPIVulkan::StartFrame() {
+     const bool screenSpaceGlobalIlluminationRequested =
+         globalIlluminationRequested &&
+         graphicsSettings.Effects.GlobalIllumination.Mode == Oot3d::GlobalIlluminationMode::ScreenSpace;
+-    // GI and temporal MXAO reproject their history with the scene's motion
+-    // vectors.
+-    const bool temporalAmbientOcclusionRequested =
+-        graphicsSettings.Effects.AmbientOcclusion == Oot3d::AmbientOcclusionMode::Mxao &&
+-        graphicsSettings.Effects.MxaoTemporal;
+     mTemporalMotionEnabled =
+         !mNativeFidelityProfile &&
+-        (aaPolicy.TemporalMotion || globalIlluminationRequested || temporalAmbientOcclusionRequested);
++        (aaPolicy.TemporalMotion || globalIlluminationRequested);
+     const Oot3d::PicaAttachmentFeatureRequests extensionRequests{
+         graphicsSettings.Effects.DirectionalShadows.Mode ==
+             Oot3d::DirectionalShadowMode::VirtualShadowMaps,
+@@ -494,9 +489,8 @@ void GfxRenderingAPIVulkan::StartFrame() {
+         graphicsSettings.Grass.Quality != Oot3d::GrassQuality::Off,
+         globalIlluminationRequested,
+         graphicsSettings.Effects.PointShadows.Mode == Oot3d::PointShadowMode::CubeMaps,
+-        Oot3d::EffectsReadFaceNormal(graphicsSettings.Effects) ||
+-            (screenSpaceGlobalIlluminationRequested &&
+-             Oot3d::GlobalIlluminationReadsFaceNormal(graphicsSettings.Effects.GlobalIllumination)),
++        screenSpaceGlobalIlluminationRequested &&
++            Oot3d::GlobalIlluminationReadsFaceNormal(graphicsSettings.Effects.GlobalIllumination),
+         screenSpaceGlobalIlluminationRequested,
+         graphicsSettings.Effects.DirectionalShadows.Mode == Oot3d::DirectionalShadowMode::VirtualShadowMaps &&
+             graphicsSettings.Effects.DirectionalShadows.ContactShadows.Enabled,
+diff --git a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_lifecycle.cpp b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_lifecycle.cpp
+index 8ae33386..0cc89187 100644
+--- a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_lifecycle.cpp
++++ b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_lifecycle.cpp
+@@ -341,8 +341,6 @@ void GfxRenderingAPIVulkan::Init() {
+     }
+     if (!mCacaoPass.Initialize(mPhysicalDevice, mDevice, mNriInterop))
+         SPDLOG_INFO("OOT3D Vulkan CACAO unavailable: {}", mCacaoPass.UnavailableReason());
+-    if (!mMxaoPass.Initialize(mPhysicalDevice, mDevice, mNriInterop))
+-        SPDLOG_INFO("OOT3D Vulkan MXAO unavailable: {}", mMxaoPass.UnavailableReason());
+     if (!mHiZDepthPyramidPass.Initialize(
+             mPhysicalDevice, mDevice, mNriInterop)) {
+         SPDLOG_INFO("OOT3D Vulkan Hi-Z unavailable: {}",
+@@ -433,8 +431,6 @@ void GfxRenderingAPIVulkan::Init() {
+     settingsRuntime.SetCapability(Oot3d::GraphicsCapability::NativeSurfaceLighting, true);
+     settingsRuntime.SetCapability(Oot3d::GraphicsCapability::FidelityFxCacao,
+                                   mCacaoPass.Available(), mCacaoPass.UnavailableReason());
+-    settingsRuntime.SetCapability(Oot3d::GraphicsCapability::ImmerseMxao,
+-                                  mMxaoPass.Available(), mMxaoPass.UnavailableReason());
+     settingsRuntime.SetCapability(Oot3d::GraphicsCapability::MotionVectors,
+                                   mMotionVectorPass.Available(),
+                                   mMotionVectorPass.UnavailableReason());
+@@ -654,7 +650,6 @@ void GfxRenderingAPIVulkan::Shutdown() {
+         mResourceStates.Clear();
+         mAmbientOcclusionPass.Shutdown();
+         mCacaoPass.Shutdown();
+-        mMxaoPass.Shutdown();
+         mFidelityFxSssrPass.Shutdown();
+         mReflectionMaterialResolvePass.Shutdown();
+         mReflectionIblPass.Shutdown();
+diff --git a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica.cpp b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica.cpp
+index 907f310f..8cf20528 100644
+--- a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica.cpp
++++ b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica.cpp
+@@ -483,7 +483,6 @@ void GfxRenderingAPIVulkan::ApplyNativePicaSampleCount(VkSampleCountFlagBits sam
+     ForgetNativePicaEffectNriTextures();
+     mAmbientOcclusionPass.InvalidateScreenResources();
+     mCacaoPass.InvalidateScreenResources();
+-    mMxaoPass.InvalidateScreenResources();
+     mFidelityFxSssrPass.InvalidateScreenResources();
+     mBrixelizerGiPass.InvalidateScreenResources();
+     mScreenSpaceGi.InvalidateScreenResources();
+@@ -1991,7 +1990,6 @@ void GfxRenderingAPIVulkan::WithdrawFailedUpscaler(Oot3d::UpscalerProvider provi
+ void GfxRenderingAPIVulkan::ReleaseEffectGraphImageClients() {
+     mAmbientOcclusionPass.InvalidateScreenResources();
+     mCacaoPass.InvalidateScreenResources();
+-    mMxaoPass.InvalidateScreenResources();
+     mHiZDepthPyramidPass.InvalidateScreenResources();
+     mFidelityFxSssrPass.InvalidateScreenResources();
+     mBrixelizerGiPass.InvalidateScreenResources();
+@@ -2046,7 +2044,6 @@ void GfxRenderingAPIVulkan::ResetNativePicaRenderTargets(bool preserveDisplayIma
+     ForgetNativePicaEffectNriTextures();
+     mAmbientOcclusionPass.InvalidateScreenResources();
+     mCacaoPass.InvalidateScreenResources();
+-    mMxaoPass.InvalidateScreenResources();
+     mFidelityFxSssrPass.InvalidateScreenResources();
+     mBrixelizerGiPass.InvalidateScreenResources();
+     mScreenSpaceGi.InvalidateScreenResources();
+diff --git a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_display.cpp b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_display.cpp
+index aa8344ae..dcbb9bf2 100644
+--- a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_display.cpp
++++ b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_display.cpp
+@@ -557,11 +557,8 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+             .ForceMotion = environmentEnabled("OOT3D_GRAPHICS_MOTION"),
+             .AmbientOcclusion =
+                 presentationSettings.Effects.AmbientOcclusion,
+-            .AmbientOcclusionTemporal =
+-                presentationSettings.Effects.AmbientOcclusion == Oot3d::AmbientOcclusionMode::Mxao &&
+-                presentationSettings.Effects.MxaoTemporal && mMxaoPass.Available(),
+-            .AmbientOcclusionFaceNormal =
+-                Oot3d::EffectsReadFaceNormal(presentationSettings.Effects) && mMxaoPass.Available(),
++            .AmbientOcclusionTemporal = false,
++            .AmbientOcclusionFaceNormal = false,
+             .Reflections = mWaterOnlyReflections && !waterOnScreen
+                 ? Oot3d::ReflectionMode::Off
+                 : presentationSettings.Effects.Reflections,
+@@ -1559,10 +1556,9 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+                 effectGuideTarget->Width, effectGuideTarget->Height);
+         }
+         const bool cacao = presentationSettings.Effects.AmbientOcclusion == Oot3d::AmbientOcclusionMode::Cacao;
+-        const bool mxao = presentationSettings.Effects.AmbientOcclusion == Oot3d::AmbientOcclusionMode::Mxao;
+         bool aoAttempted = false;
+         bool aoExecutedNow = false;
+-        // An AO that declares the motion vectors (temporal MXAO) runs with them.
++        // Run an AO provider only when its declared image inputs are available.
+         if (wantsAmbientOcclusion && effectGuideTarget != nullptr &&
+             !mAmbientOcclusionExecutedThisFrame &&
+             (!aoReadsMotion || motionAvailableForDisplay)) {
+@@ -1590,37 +1586,6 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+                         Oot3d::ResolveCacaoSettings(presentationSettings.Effects)) &&
+                     mCacaoPass.Execute(command, presentationPerspective->Projection, aoBarrierPlan,
+                         Oot3d::PicaSurfaceCoordinates::FromTransferFlags(transfer.Flags));
+-            } else if (mAmbientOcclusionOutputValid && mxao) {
+-                // Temporal MXAO reprojects its history with the declared
+-                // motion vectors of this frame.
+-                const auto* aoMotion = aoReads.Find(Oot3d::EffectResource::MotionVectors);
+-                const bool mxaoTemporal = aoMotion != nullptr &&
+-                    aoMotion->Kind == Oot3d::EffectResourceBindingKind::Image && temporalState.has_value();
+-                const Oot3d::MxaoMotionInput mxaoMotion = mxaoTemporal
+-                    ? Oot3d::MxaoMotionInput{reinterpret_cast<VkImage>(aoMotion->NativeImage),
+-                                             static_cast<VkFormat>(aoMotion->Format), aoMotion->Width,
+-                                             aoMotion->Height}
+-                    : Oot3d::MxaoMotionInput{};
+-                const Oot3d::MxaoTemporalFrame mxaoFrame{mxaoTemporal ? &*temporalState : nullptr, mFrameCounter};
+-                // Face normals come from the declared geometry guide; without
+-                // it the shader reads the cleared fallback (no face normal).
+-                const VkImage aoGeometry =
+-                    aoReads.Declares(Oot3d::EffectResource::OutlineGeometryGuide)
+-                        ? reinterpret_cast<VkImage>(
+-                              requireEffectImageRead(aoReads, Oot3d::EffectResource::OutlineGeometryGuide).NativeImage)
+-                        : mGeometryGuideFallback.Image;
+-                mAmbientOcclusionOutputValid =
+-                    mMxaoPass.Configure(*transientAmbientOcclusionOutput,
+-                        reinterpret_cast<VkImage>(aoDepthBinding.NativeImage),
+-                        static_cast<VkFormat>(aoDepthBinding.Format),
+-                        reinterpret_cast<VkImage>(aoNormalBinding.NativeImage),
+-                        static_cast<VkFormat>(aoNormalBinding.Format),
+-                        aoGeometry, mxaoTemporal ? &mxaoMotion : nullptr) &&
+-                    mMxaoPass.Execute(mCurrentFrame, mFrameCounter, *presentationPerspective,
+-                        effectGuideTarget->WBuffering, presentationSettings.Effects, aoBarrierPlan,
+-                        Oot3d::PicaSurfaceCoordinates::FromTransferFlags(transfer.Flags),
+-                        mxaoTemporal ? &mxaoFrame : nullptr);
+-                mDiagnostics.RecordMxaoTemporal(mxaoTemporal, mMxaoPass.LastHistoryValid());
+             } else if (mAmbientOcclusionOutputValid) {
+                 mAmbientOcclusionOutputValid =
+                     mAmbientOcclusionPass.Configure(*transientAmbientOcclusionOutput,
+@@ -1638,13 +1603,11 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+             aoExecutedNow = mAmbientOcclusionOutputValid;
+             if (mAmbientOcclusionOutputValid) {
+                 recordEffectPassTransitions(
+-                    cacao  ? mCacaoPass.LastBarrierExecution()
+-                    : mxao ? mMxaoPass.LastBarrierExecution()
+-                           : mAmbientOcclusionPass.LastBarrierExecution());
++                    cacao ? mCacaoPass.LastBarrierExecution()
++                          : mAmbientOcclusionPass.LastBarrierExecution());
+                 mDiagnostics.RecordAmbientOcclusionPass(
+-                    cacao  ? mCacaoPass.OutputOwnedByNri()
+-                    : mxao ? mMxaoPass.OutputOwnedByNri()
+-                           : mAmbientOcclusionPass.OutputOwnedByNri(),
++                    cacao ? mCacaoPass.OutputOwnedByNri()
++                          : mAmbientOcclusionPass.OutputOwnedByNri(),
+                     !cacao || mCacaoPass.UsesPicaNormalGuide());
+                 mAmbientOcclusionRenderTargetNamespace =
+                     transfer.RenderTargetNamespace;
+@@ -1659,12 +1622,10 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+         if (aoForDisplay) {
+             bindEffectImage(
+                 Oot3d::EffectResource::AmbientOcclusion,
+-                cacao  ? mCacaoPass.OutputImage()
+-                : mxao ? mMxaoPass.OutputImage()
+-                       : mAmbientOcclusionPass.OutputImage(),
+-                cacao  ? mCacaoPass.OutputView()
+-                : mxao ? mMxaoPass.OutputView()
+-                       : mAmbientOcclusionPass.OutputView(),
++                cacao ? mCacaoPass.OutputImage()
++                    : mAmbientOcclusionPass.OutputImage(),
++                cacao ? mCacaoPass.OutputView()
++                    : mAmbientOcclusionPass.OutputView(),
+                 VK_FORMAT_R32_SFLOAT, effectGuideTarget->Width,
+                 effectGuideTarget->Height);
+         }
+@@ -2648,8 +2609,6 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+                          : presentationSettings.Effects.GlobalIllumination.DiffuseIntensity) *
+                         giSources.Gain,
+                     aoForDisplay,
+-                    presentationSettings.Effects.AmbientOcclusion == Oot3d::AmbientOcclusionMode::Mxao
+-                        ? static_cast<uint32_t>(presentationSettings.Effects.MxaoDebug) : 0U,
+                     reflectionsForDisplay,
+                     giReflections ? presentationSettings.Effects.GlobalIllumination.SpecularIntensity * giSources.Gain
+                                   : presentationSettings.Effects.ReflectionStrength,
+@@ -3543,12 +3502,10 @@ bool GfxRenderingAPIVulkan::ExecuteNativePicaDisplayGraph(
+         if (aoForDisplay) {
+             bindEffectImage(
+                 Oot3d::EffectResource::AmbientOcclusion,
+-                cacao  ? mCacaoPass.OutputImage()
+-                : mxao ? mMxaoPass.OutputImage()
+-                       : mAmbientOcclusionPass.OutputImage(),
+-                cacao  ? mCacaoPass.OutputView()
+-                : mxao ? mMxaoPass.OutputView()
+-                       : mAmbientOcclusionPass.OutputView(),
++                    cacao ? mCacaoPass.OutputImage()
++                        : mAmbientOcclusionPass.OutputImage(),
++                    cacao ? mCacaoPass.OutputView()
++                        : mAmbientOcclusionPass.OutputView(),
+                 VK_FORMAT_R32_SFLOAT, effectGuideTarget->Width,
+                 effectGuideTarget->Height);
+         }
+diff --git a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_state.cpp b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_state.cpp
+index f677e011..150fca99 100644
+--- a/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_state.cpp
++++ b/runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_state.cpp
+@@ -1281,7 +1281,6 @@ bool GfxRenderingAPIVulkan::ResetPicaState(
+             ForgetNativePicaEffectNriTextures();
+         mAmbientOcclusionPass.InvalidateScreenResources();
+         mCacaoPass.InvalidateScreenResources();
+-        mMxaoPass.InvalidateScreenResources();
+         mFidelityFxSssrPass.InvalidateScreenResources();
+         mBrixelizerGiPass.InvalidateScreenResources();
+         mScreenSpaceGi.InvalidateScreenResources();
+diff --git a/runtime/three_ds_recomp/src/fast/backends/oot3d_vulkan_diagnostics.cpp b/runtime/three_ds_recomp/src/fast/backends/oot3d_vulkan_diagnostics.cpp
+index 06f3e3e0..539031d7 100644
+--- a/runtime/three_ds_recomp/src/fast/backends/oot3d_vulkan_diagnostics.cpp
++++ b/runtime/three_ds_recomp/src/fast/backends/oot3d_vulkan_diagnostics.cpp
+@@ -767,8 +767,6 @@ nlohmann::json FrameToJson(const Oot3dVulkanFrameDiagnostics& frame) {
+         { "fsr_history_reset_count", frame.FsrHistoryResetCount },
+         { "fsr_nri_dispatched", frame.FsrNriDispatched },
+         { "upscaler_guide_resample_count", frame.UpscalerGuideResampleCount },
+-        { "mxao_temporal_pass_count", frame.MxaoTemporalPassCount },
+-        { "mxao_temporal_history_valid_count", frame.MxaoTemporalHistoryValidCount },
+         { "before_ui_anti_aliasing_count", frame.BeforeUiAntiAliasingCount },
+         { "before_ui_anti_aliasing_unavailable_count", frame.BeforeUiAntiAliasingUnavailableCount },
+         { "scene_before_ui_snapshot_count", frame.SceneBeforeUiSnapshotCount },
+@@ -1938,12 +1936,6 @@ void Oot3dVulkanDiagnostics::RecordUpscalerGuides(
+     mActiveFrame->UpscalerGuideHeight = guideHeight;
+ }
+ 
+-void Oot3dVulkanDiagnostics::RecordMxaoTemporal(bool temporal, bool historyValid) {
+-    if (!mActiveFrame.has_value()) return;
+-    if (temporal) ++mActiveFrame->MxaoTemporalPassCount;
+-    if (temporal && historyValid) ++mActiveFrame->MxaoTemporalHistoryValidCount;
+-}
+-
+ void Oot3dVulkanDiagnostics::RecordBeforeUiAntiAliasing(bool applied, bool unavailable) {
+     if (!mActiveFrame.has_value()) return;
+     if (applied) ++mActiveFrame->BeforeUiAntiAliasingCount;
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/ambient_occlusion_composite.cpp b/runtime/three_ds_recomp/src/fast/oot3d/ambient_occlusion_composite.cpp
+index d1fdf463..5fc89d85 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/ambient_occlusion_composite.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/ambient_occlusion_composite.cpp
+@@ -112,23 +112,4 @@ float oot3d_scene_ambient_occlusion_visibility(
+ )glsl";
+ }
+ 
+-std::string_view
+-AmbientOcclusionDebugShaderLibrary() noexcept {
+-    return R"glsl(
+-float mxao_debug_pack_normal(vec3 n) {
+-    uvec3 q=uvec3(round(clamp(n*0.5+0.5,0.0,1.0)*vec3(255.0,255.0,127.0)));
+-    return uintBitsToFloat(0x3F800000u|(q.x<<15u)|(q.y<<7u)|q.z);
+-}
+-// Views 3-5 (normals in use, renderer, depth) and 11-12 (face normals, face
+-// vs depth normals) are packed colours.
+-vec3 oot3d_ambient_occlusion_debug_color(uint view, float value) {
+-    if((view>=3u && view<=5u) || view==11u || view==12u) {
+-        uint bits=floatBitsToUint(value);
+-        return vec3(float((bits>>15u)&255u)/255.0,float((bits>>7u)&255u)/255.0,float(bits&127u)/127.0);
+-    }
+-    return vec3(clamp(value,0.0,1.0));
+-}
+-)glsl";
+-}
+-
+ } // namespace Fast::Oot3d
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings.cpp b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings.cpp
+index cf928365..68c6cd7c 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings.cpp
+@@ -199,15 +199,14 @@ GraphicsSettings GraphicsSettingsService::Preset(GraphicsPreset preset) {
+         // A tuned play configuration (EnhancedPresetDocument).
+         value = EnhancedPresetSettings();
+     } else if (preset == GraphicsPreset::Toon) {
+-        // The toon look keeps its own base: FXAA, VSM, GTAO and Medium grass.
++        // The Android low-end build keeps procedural grass and heavy AO off.
+         value.AntiAliasing = AntiAliasingMode::Fxaa;
+         value.FrameRate = FrameRateMode::Interpolated2x;
+         value.Effects.DirectionalShadows.Mode =
+             DirectionalShadowMode::VirtualShadowMaps;
+-        value.Effects.AmbientOcclusion = AmbientOcclusionMode::Gtao;
+-        value.Effects.AoQuality = 1;
+-        ApplyGrassQualityPreset(
+-            value.Grass, GrassQuality::Medium);
++        value.Effects.AmbientOcclusion = AmbientOcclusionMode::Off;
++        value.Effects.AoQuality = 0;
++        ApplyGrassQualityPreset(value.Grass, GrassQuality::Off);
+         value.Grass.WindDirectionDegrees = 35.0F;
+         value.Grass.WindStrength = 0.35F;
+         value.Grass.WindSpeed = 1.2F;
+@@ -254,7 +253,8 @@ GraphicsSettingsValidation GraphicsSettingsService::Validate(
+     value.OutputHeight = std::max(240U, value.OutputHeight);
+     value.RefreshRate = std::clamp(value.RefreshRate, 30U, 1000U);
+     value.InternalResolutionScale =
+-        std::clamp(value.InternalResolutionScale, 0.5F, 2.0F);
++        std::clamp(std::round(value.InternalResolutionScale * 20.0F) / 20.0F,
++                   1.5F, 5.0F);
+     value.FovMultiplier = std::clamp(value.FovMultiplier, 1.0F, 1.5F);
+     value.TaaHistoryWeight =
+         std::clamp(value.TaaHistoryWeight, 0.0F, 0.98F);
+@@ -302,19 +302,6 @@ GraphicsSettingsValidation GraphicsSettingsService::Validate(
+         std::clamp(value.Effects.AoSharpness, 0.0F, 1.0F);
+     value.Effects.AoDetailStrength =
+         std::clamp(value.Effects.AoDetailStrength, 0.0F, 10.0F);
+-    if (value.Effects.MxaoMethod > MxaoEstimator::VisibilityBitmaskSolidAngle)
+-        value.Effects.MxaoMethod = MxaoEstimator::VisibilityBitmask;
+-    value.Effects.MxaoQuality = std::min<uint8_t>(value.Effects.MxaoQuality, 6U);
+-    value.Effects.MxaoFilter = std::min<uint8_t>(value.Effects.MxaoFilter, 2U);
+-    if (value.Effects.MxaoNormals > MxaoNormalSource::Geometry)
+-        value.Effects.MxaoNormals = MxaoNormalSource::Geometry;
+-    value.Effects.MxaoShadingRate = std::min<uint8_t>(value.Effects.MxaoShadingRate, 2U);
+-    value.Effects.MxaoScreenRadius = std::isfinite(value.Effects.MxaoScreenRadius)
+-        ? std::clamp(value.Effects.MxaoScreenRadius, 0.5F, 10.0F) : 2.5F;
+-    value.Effects.MxaoFadeDistance = std::isfinite(value.Effects.MxaoFadeDistance)
+-        ? std::clamp(value.Effects.MxaoFadeDistance, 0.0F, 1.0F) : 0.25F;
+-    if (value.Effects.MxaoDebug > MxaoDebugView::FaceDisagreement)
+-        value.Effects.MxaoDebug = MxaoDebugView::Off;
+     if (value.Effects.AoRelief > AoTextureRelief::Strong)
+         value.Effects.AoRelief = AoTextureRelief::Off;
+     auto& directionalShadows = value.Effects.DirectionalShadows;
+@@ -900,12 +887,6 @@ GraphicsSettingsValidation GraphicsSettingsService::Validate(
+         Correct(result.Issues, "Graphics.Effects.AO.Mode",
+                 capabilities.Get(GraphicsCapability::FidelityFxCacao).Reason);
+     }
+-    if (value.Effects.AmbientOcclusion == AmbientOcclusionMode::Mxao &&
+-        !capabilities.Has(GraphicsCapability::ImmerseMxao)) {
+-        value.Effects.AmbientOcclusion = AmbientOcclusionMode::Off;
+-        Correct(result.Issues, "Graphics.Effects.AO.Mode",
+-                capabilities.Get(GraphicsCapability::ImmerseMxao).Reason);
+-    }
+     if (value.Effects.Reflections != ReflectionMode::Off &&
+         (!capabilities.Has(GraphicsCapability::NriInterop) ||
+          !capabilities.Has(GraphicsCapability::SampledSceneColor) ||
+@@ -934,7 +915,7 @@ GraphicsSettingsValidation GraphicsSettingsService::Validate(
+         auto grassRules = std::move(value.Grass.Rules);
+         auto grassMasks = std::move(value.Grass.Masks);
+         auto reflectionMaterials = std::move(value.Effects.ReflectionMaterials);
+-        value.InternalResolutionScale = 1.0F;
++        value.InternalResolutionScale = 1.5F;
+         value.AntiAliasing = AntiAliasingMode::Off;
+         value.MsaaSamples = 1;
+         value.FrameRate = FrameRateMode::Original30;
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_display_panel.cpp b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_display_panel.cpp
+index a526d648..5adea842 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_display_panel.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_display_panel.cpp
+@@ -86,7 +86,8 @@ bool GraphicsSettingsPanel::DrawDisplaySettings(GraphicsSettings& settings, cons
+     const bool upscalerOwnsScale = settings.AntiAliasing == AntiAliasingMode::Upscaler;
+     ImGui::BeginDisabled(upscalerOwnsScale);
+     if (ImGui::SliderFloat("Internal render scale", &mPendingRenderScale,
+-                           0.5F, 2.0F, "%.2fx")) {
++                           1.5F, 5.0F, "%.2fx")) {
++        mPendingRenderScale = std::round(mPendingRenderScale * 20.0F) / 20.0F;
+         mRenderScaleEditing = true;
+     }
+     if (mRenderScaleEditing && ImGui::IsItemDeactivatedAfterEdit()) {
+@@ -95,7 +96,11 @@ bool GraphicsSettingsPanel::DrawDisplaySettings(GraphicsSettings& settings, cons
+         changed = true;
+     }
+     ImGui::EndDisabled();
+-    if (upscalerOwnsScale) ImGui::TextDisabled("Render scale is set by upscaler quality.");
++    if (upscalerOwnsScale) {
++        ImGui::TextDisabled("Render scale is set by upscaler quality.");
++    } else {
++        ImGui::TextDisabled("1.50x = 360p; 5.00x = 1200p. HUD/UI stay at output resolution.");
++    }
+     changed |= ImGui::Checkbox("VSync", &settings.VSync);
+     return changed;
+ }
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_lighting_panel.cpp b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_lighting_panel.cpp
+index 476be915..02aff195 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_lighting_panel.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_lighting_panel.cpp
+@@ -140,19 +140,14 @@ bool GraphicsSettingsPanel::DrawAmbientOcclusionSettings(GraphicsSettings& setti
+                          capabilities.Has(GraphicsCapability::SampledDepth) &&
+                          capabilities.Has(GraphicsCapability::NormalGuide) &&
+                          capabilities.Has(GraphicsCapability::ValidViewMetadata);
+-    const char* const aoModes[] = {"Off", "Multiscale GTAO", "FidelityFX CACAO", "iMMERSE MXAO"};
++    const char* const aoModes[] = {"Off", "Multiscale GTAO", "FidelityFX CACAO"};
+     changed |= SettingsUi::ValidatedCombo<AmbientOcclusionMode>(
+         "Ambient occlusion", settings, capabilities, aoModes,
+         [](auto& value, auto mode) { value.Effects.AmbientOcclusion = mode; },
+         [](const auto& value) { return value.Effects.AmbientOcclusion; });
+     const bool cacao = settings.Effects.AmbientOcclusion == AmbientOcclusionMode::Cacao;
+-    const bool mxao = settings.Effects.AmbientOcclusion == AmbientOcclusionMode::Mxao;
+     const bool ao = settings.Effects.AmbientOcclusion != AmbientOcclusionMode::Off;
+-    if (mxao) {
+-        ImGui::BeginDisabled(!aoReady || !capabilities.Has(GraphicsCapability::ImmerseMxao));
+-        changed |= DrawMxaoSettings(settings.Effects);
+-        ImGui::EndDisabled();
+-    } else if (ao) {
++    if (ao) {
+         ImGui::BeginDisabled(!aoReady || (cacao && !capabilities.Has(GraphicsCapability::FidelityFxCacao)));
+         int quality = settings.Effects.AoQuality;
+         const char* const qualityNames[] = {"Low", "Medium"};
+@@ -217,9 +212,6 @@ bool GraphicsSettingsPanel::DrawAmbientOcclusionSettings(GraphicsSettings& setti
+     }
+     if (!capabilities.Has(GraphicsCapability::FidelityFxCacao))
+         ImGui::TextWrapped("CACAO unavailable: %s", capabilities.Get(GraphicsCapability::FidelityFxCacao).Reason.c_str());
+-    if (!capabilities.Has(GraphicsCapability::ImmerseMxao))
+-        ImGui::TextWrapped("MXAO unavailable: %s", capabilities.Get(GraphicsCapability::ImmerseMxao).Reason.c_str());
+-    DrawMxaoCredits();
+     return changed;
+ }
+ } // namespace Fast::Oot3d
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_persistence.cpp b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_persistence.cpp
+index d86b0153..ded31862 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_persistence.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_persistence.cpp
+@@ -100,18 +100,6 @@ constexpr EnumNames<AmbientOcclusionMode> kAoNames{
+     {AmbientOcclusionMode::Off, "Off"},
+     {AmbientOcclusionMode::Gtao, "GTAO"},
+     {AmbientOcclusionMode::Cacao, "CACAO"},
+-    {AmbientOcclusionMode::Mxao, "MXAO"},
+-};
+-constexpr EnumNames<MxaoEstimator> kMxaoMethodNames{
+-    {MxaoEstimator::GroundTruth, "GroundTruth"},
+-    {MxaoEstimator::SolidAngle, "SolidAngle"},
+-    {MxaoEstimator::VisibilityBitmask, "VisibilityBitmask"},
+-    {MxaoEstimator::VisibilityBitmaskSolidAngle, "VisibilityBitmaskSolidAngle"},
+-};
+-constexpr EnumNames<MxaoNormalSource> kMxaoNormalNames{
+-    {MxaoNormalSource::Depth, "Depth"},
+-    {MxaoNormalSource::Renderer, "Renderer"},
+-    {MxaoNormalSource::Geometry, "Geometry"},
+ };
+ constexpr EnumNames<AoTextureRelief> kAoReliefNames{
+     {AoTextureRelief::Off, "Off"},
+@@ -1264,19 +1252,7 @@ std::string_view EnhancedPresetDocument() noexcept {
+       "FadeOutFrom": 0.0,
+       "FadeOutTo": 3000.0,
+       "HorizonAngleThreshold": 0.05999999865889549,
+-      "Mode": "MXAO",
+-      "Mxao": {
+-        "FadeDistance": 0.35899999737739563,
+-        "Filter": 2,
+-        "IncreaseRadiusWithDistance": true,
+-        "Method": "SolidAngle",
+-        "Normals": "Geometry",
+-        "OriginalFade": false,
+-        "Quality": 0,
+-        "ScreenRadius": 2.5,
+-        "ShadingRate": 1,
+-        "Temporal": true
+-      },
++            "Mode": "Off",
+       "Quality": 1,
+       "Radius": 1.5399999618530273,
+       "ShadowClamp": 0.9800000190734863,
+@@ -1474,7 +1450,7 @@ std::string_view EnhancedPresetDocument() noexcept {
+       "SegmentLodStartDistance": 501.0,
+       "TuftTransitionFraction": 0.47999998927116394
+     },
+-    "Quality": "Custom",
++        "Quality": "Off",
+     "Wind": {
+       "DirectionDegrees": 0.0,
+       "GustFrequency": 0.3499999940395355,
+@@ -1487,7 +1463,7 @@ std::string_view EnhancedPresetDocument() noexcept {
+     }
+   },
+   "Preset": "Enhanced",
+-  "RenderScale": 1.0,
++    "RenderScale": 1.5,
+   "SchemaVersion": 15
+ })json";
+ }
+@@ -1656,19 +1632,6 @@ SerializeGraphicsSettings(const GraphicsSettings& settings) {
+                   {"Sharpness", effects.AoSharpness},
+                   {"DetailStrength",
+                    effects.AoDetailStrength},
+-                  {"Mxao",
+-                   {
+-                       {"Method", EnumName(effects.MxaoMethod, kMxaoMethodNames)},
+-                       {"Quality", effects.MxaoQuality},
+-                       {"Filter", effects.MxaoFilter},
+-                       {"Temporal", effects.MxaoTemporal},
+-                       {"Normals", EnumName(effects.MxaoNormals, kMxaoNormalNames)},
+-                       {"ShadingRate", effects.MxaoShadingRate},
+-                       {"IncreaseRadiusWithDistance", effects.MxaoRadiusGrowsWithDistance},
+-                       {"ScreenRadius", effects.MxaoScreenRadius},
+-                       {"OriginalFade", effects.MxaoOriginalFade},
+-                       {"FadeDistance", effects.MxaoFadeDistance},
+-                   }},
+                   {"TextureRelief", EnumName(effects.AoRelief, kAoReliefNames)},
+               }},
+              {"Reflections",
+@@ -2150,42 +2113,6 @@ GraphicsSettingsLoadResult DecodeGraphicsSettings(
+                        value.AoDetailStrength,
+                        "Graphics.Effects.AO.DetailStrength",
+                        result);
+-            // Added without a schema change: an absent object keeps the
+-            // defaults and is written on the next save.
+-            if (const Json* mxao = FindMember(*ao, "Mxao"); mxao != nullptr && mxao->is_object()) {
+-                ReadEnum(*mxao, "Method", value.MxaoMethod, kMxaoMethodNames,
+-                         "Graphics.Effects.AO.Mxao.Method", result);
+-                ReadScalar(*mxao, "Quality", value.MxaoQuality,
+-                           "Graphics.Effects.AO.Mxao.Quality", result);
+-                ReadScalar(*mxao, "Filter", value.MxaoFilter,
+-                           "Graphics.Effects.AO.Mxao.Filter", result);
+-                if (FindMember(*mxao, "Temporal") != nullptr)
+-                    ReadScalar(*mxao, "Temporal", value.MxaoTemporal,
+-                               "Graphics.Effects.AO.Mxao.Temporal", result);
+-                else
+-                    result.NeedsRewrite = true;
+-                // The original's remaining options; absent ones keep their
+-                // defaults and are written on the next save.
+-                if (FindMember(*mxao, "Normals") != nullptr)
+-                    ReadEnum(*mxao, "Normals", value.MxaoNormals, kMxaoNormalNames,
+-                             "Graphics.Effects.AO.Mxao.Normals", result);
+-                else
+-                    result.NeedsRewrite = true;
+-                const auto readOptional = [&](const char* name, auto& field, const char* path) {
+-                    if (FindMember(*mxao, name) != nullptr)
+-                        ReadScalar(*mxao, name, field, path, result);
+-                    else
+-                        result.NeedsRewrite = true;
+-                };
+-                readOptional("ShadingRate", value.MxaoShadingRate, "Graphics.Effects.AO.Mxao.ShadingRate");
+-                readOptional("IncreaseRadiusWithDistance", value.MxaoRadiusGrowsWithDistance,
+-                             "Graphics.Effects.AO.Mxao.IncreaseRadiusWithDistance");
+-                readOptional("ScreenRadius", value.MxaoScreenRadius, "Graphics.Effects.AO.Mxao.ScreenRadius");
+-                readOptional("OriginalFade", value.MxaoOriginalFade, "Graphics.Effects.AO.Mxao.OriginalFade");
+-                readOptional("FadeDistance", value.MxaoFadeDistance, "Graphics.Effects.AO.Mxao.FadeDistance");
+-            } else {
+-                result.NeedsRewrite = true;
+-            }
+             if (FindMember(*ao, "TextureRelief") != nullptr)
+                 ReadEnum(*ao, "TextureRelief", value.AoRelief, kAoReliefNames,
+                          "Graphics.Effects.AO.TextureRelief", result);
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_runtime.cpp b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_runtime.cpp
+index 56b9ca52..48a16939 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_runtime.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_runtime.cpp
+@@ -337,16 +337,6 @@ GraphicsSettingsRuntime::GraphicsSettingsRuntime() {
+             customized = true;
+         }
+     }
+-    // Developer inspection of MXAO (MxaoDebugView 1-12); never saved.
+-    if (const char* debug = std::getenv("OOT3D_GRAPHICS_MXAO_DEBUG")) {
+-        char* end = nullptr;
+-        const long parsed = std::strtol(debug, &end, 10);
+-        if (end != debug && *end == '\0' && parsed >= 0 &&
+-            parsed <= static_cast<long>(MxaoDebugView::FaceDisagreement)) {
+-            initial.Effects.MxaoDebug = static_cast<MxaoDebugView>(parsed);
+-            customized = true;
+-        }
+-    }
+     if (const char* toon = std::getenv("OOT3D_GRAPHICS_TOON");
+         toon != nullptr && std::string_view(toon) == "1") {
+         initial.Effects.Toon = ToonMode::PostProcessPreview;
+@@ -452,12 +442,11 @@ VersionedGraphicsSettings GraphicsSettingsRuntime::SnapshotForRendering() const
+         (globalIllumination.Mode == GlobalIlluminationMode::ScreenSpace &&
+          !mCapabilities.Has(GraphicsCapability::ScreenSpaceGlobalIllumination)))
+         globalIllumination.Mode = GlobalIlluminationMode::Off;
+-    // Likewise an AO provider that is not available (MXAO without the
+-    // separately installed iMMERSE module, CACAO without its SDK) renders Off;
+-    // the preference stays saved for when it is.
++    // AO providers that are not available render Off; their preference stays
++    // saved for when the provider is available.
+     auto& ambientOcclusion = result.Value.Effects.AmbientOcclusion;
+-    if ((ambientOcclusion == AmbientOcclusionMode::Mxao && !mCapabilities.Has(GraphicsCapability::ImmerseMxao)) ||
+-        (ambientOcclusion == AmbientOcclusionMode::Cacao && !mCapabilities.Has(GraphicsCapability::FidelityFxCacao)))
++    if (ambientOcclusion == AmbientOcclusionMode::Cacao &&
++        !mCapabilities.Has(GraphicsCapability::FidelityFxCacao))
+         ambientOcclusion = AmbientOcclusionMode::Off;
+     // Inactive directional/ambient edits must not invalidate histories.
+     // Point-light groups remain independently controllable in per-pixel modes.
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/pica_scanout_effects.cpp b/runtime/three_ds_recomp/src/fast/oot3d/pica_scanout_effects.cpp
+index 6abda216..3f67cd8d 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/pica_scanout_effects.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/pica_scanout_effects.cpp
+@@ -29,12 +29,8 @@ PicaScanoutPushConstants BuildPicaScanoutPushConstants(
+     output.EncodeSrgb = static_cast<uint32_t>(
+         inputLinear && !input.TargetSrgb);
+     const bool effectsBaked = input.EffectsComposited;
+-    // An MXAO debug view replaces the visibility; only the scene composite
+-    // shows it, so scanout never applies it as occlusion.
+-    const bool aoDebug = input.Effects.AmbientOcclusion == AmbientOcclusionMode::Mxao &&
+-                         input.Effects.MxaoDebug != MxaoDebugView::Off;
+     output.AmbientOcclusion =
+-        static_cast<uint32_t>(input.AmbientOcclusionAvailable && !effectsBaked && !aoDebug);
++        static_cast<uint32_t>(input.AmbientOcclusionAvailable && !effectsBaked);
+     output.Outline = static_cast<uint32_t>(
+         input.OutlineAvailable && !effectsBaked);
+     output.InvWidth =
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/pica_shader_pipeline_cache.cpp b/runtime/three_ds_recomp/src/fast/oot3d/pica_shader_pipeline_cache.cpp
+index 0718c3e2..cfcdd34f 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/pica_shader_pipeline_cache.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/pica_shader_pipeline_cache.cpp
+@@ -209,7 +209,7 @@ PicaShaderInstrumentationFeature ResolvePicaDrawInstrumentationFeatures(
+     // OOT3D_GRAPHICS_FACE_NORMAL_GUIDE=1 also publishes it (diagnostics) for
+     // draws that already publish guides.
+     if (sceneDraw && request.Draw.DepthWriteEnabled && features != PicaShaderInstrumentationFeature::None &&
+-        (EffectsReadFaceNormal(effects) || GlobalIlluminationReadsFaceNormal(effects.GlobalIllumination) ||
++        (GlobalIlluminationReadsFaceNormal(effects.GlobalIllumination) ||
+          FaceNormalGuideDiagnosticRequested())) {
+         features |= PicaShaderInstrumentationFeature::FaceNormalGuide;
+     }
+@@ -447,7 +447,7 @@ PicaShaderInstrumentationFeature ResolvePicaShaderProfileFeatures(
+             PicaShaderInstrumentationFeature::NativeFogGuide | PicaShaderInstrumentationFeature::OutlineGeometryGuide;
+     }
+     if (features != PicaShaderInstrumentationFeature::None &&
+-        (EffectsReadFaceNormal(effects) || GlobalIlluminationReadsFaceNormal(effects.GlobalIllumination) ||
++        (GlobalIlluminationReadsFaceNormal(effects.GlobalIllumination) ||
+          FaceNormalGuideDiagnosticRequested()))
+         features |= PicaShaderInstrumentationFeature::FaceNormalGuide;
+     if (effects.Reflections != ReflectionMode::Off ||
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/scene_composite.cpp b/runtime/three_ds_recomp/src/fast/oot3d/scene_composite.cpp
+index 451f3bf0..3cda7c8a 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/scene_composite.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/scene_composite.cpp
+@@ -42,7 +42,7 @@ layout(push_constant) uniform CompositeState {
+     uint global_illumination;
+     float diffuse_intensity;
+     uint global_illumination_debug;
+-    uint ambient_occlusion_debug;
++    uint reserved;
+ } state;
+ 
+ vec3 oot3d_gi_srgb_to_linear(vec3 value) {
+@@ -55,7 +55,6 @@ vec3 oot3d_gi_linear_to_srgb(vec3 value) {
+ }
+ )glsl";
+     source += AmbientOcclusionCompositeShaderLibrary();
+-    source += AmbientOcclusionDebugShaderLibrary();
+     source += ReflectionDebugShaderLibrary();
+     source += ToonOutlineComputeShaderLibrary();
+     source += R"glsl(
+@@ -129,15 +128,6 @@ void main(){
+             ? oot3d_outline_srgb_to_linear(nativeTint) : nativeTint;
+         color.rgb=mix(color.rgb,tint,edge);
+     }
+-    // AO debug view: the provider's output itself, texel for texel (packed
+-    // views must not be filtered), as display values.
+-    if(state.ambient_occlusion!=0u && state.ambient_occlusion_debug!=0u) {
+-        ivec2 ao_size=textureSize(sampler2D(ao_visibility,composite_sampler),0);
+-        float value=texelFetch(sampler2D(ao_visibility,composite_sampler),
+-            clamp(ivec2(uv*vec2(ao_size)),ivec2(0),ao_size-1),0).r;
+-        vec3 view=oot3d_ambient_occlusion_debug_color(state.ambient_occlusion_debug,value);
+-        color=vec4(state.input_linear!=0u ? oot3d_gi_srgb_to_linear(view) : view,1.0);
+-    }
+     imageStore(composite_output,pixel,color);
+ }
+ )glsl";
+diff --git a/runtime/three_ds_recomp/src/fast/oot3d/scene_composite_pass.cpp b/runtime/three_ds_recomp/src/fast/oot3d/scene_composite_pass.cpp
+index 93d42b4a..04b5c9c5 100644
+--- a/runtime/three_ds_recomp/src/fast/oot3d/scene_composite_pass.cpp
++++ b/runtime/three_ds_recomp/src/fast/oot3d/scene_composite_pass.cpp
+@@ -37,7 +37,7 @@ struct CompositePush {
+     uint32_t GlobalIllumination = 0;
+     float DiffuseIntensity = 0.0F;
+     uint32_t GlobalIlluminationDebug = 0;
+-    uint32_t AmbientOcclusionDebug = 0;
++    uint32_t Reserved = 0;
+ };
+ static_assert(sizeof(CompositePush) == 96U);
+ 
+@@ -237,7 +237,7 @@ bool SceneCompositePass::Execute(VkCommandBuffer command, uint32_t frameSlot, ui
+                                  VkImage diffuseIlluminationImage, VkFormat diffuseIlluminationFormat,
+                                  VkImage diffuseAlbedoImage, VkFormat diffuseAlbedoFormat,
+                                  bool globalIlluminationEnabled, float diffuseIntensity, bool aoEnabled,
+-                                 uint32_t aoDebugView, bool reflectionsEnabled, float reflectionStrength, uint32_t reflectionDebug,
++                                 bool reflectionsEnabled, float reflectionStrength, uint32_t reflectionDebug,
+                                  bool outlineEnabled, const ToonStyleSettings& outlineSettings,
+                                  SceneColorEncoding inputEncoding, const EffectPassBarrierPlan& barrierPlan) {
+     const auto* outputBarrier = barrierPlan.Find(
+@@ -263,7 +263,7 @@ bool SceneCompositePass::Execute(VkCommandBuffer command, uint32_t frameSlot, ui
+     (void)ambientFormat;
+     (void)depthFormat; (void)outlineEnabled;
+     (void)outlineSettings; (void)inputEncoding;
+-    (void)aoEnabled; (void)aoDebugView;
++    (void)aoEnabled;
+     (void)reflectionsEnabled; (void)reflectionStrength; (void)reflectionDebug;
+     (void)barrierPlan; (void)diffuseIlluminationFormat; (void)diffuseAlbedoFormat;
+     (void)globalIlluminationEnabled; (void)diffuseIntensity; 
+@@ -351,7 +351,7 @@ bool SceneCompositePass::Execute(VkCommandBuffer command, uint32_t frameSlot, ui
+         static_cast<uint32_t>(globalIlluminationEnabled),
+         diffuseIntensity,
+         globalIlluminationEnabled ? GlobalIlluminationDebugView() : 0U,
+-        aoEnabled ? aoDebugView : 0U};
++        0U};
+     mImpl->Core->CmdSetDescriptorPool(*nriCommand, *descriptorPool.Pool);
+     mImpl->Core->CmdSetPipelineLayout(
+         *nriCommand, nri::BindPoint::COMPUTE, *mImpl->PipelineLayout);
+diff --git a/runtime/three_ds_recomp/tests/CMakeLists.txt b/runtime/three_ds_recomp/tests/CMakeLists.txt
+index 33c7ef1f..f9cbef7f 100644
+--- a/runtime/three_ds_recomp/tests/CMakeLists.txt
++++ b/runtime/three_ds_recomp/tests/CMakeLists.txt
+@@ -684,13 +684,6 @@ foreach(_pack renderer/builtin_pass renderer3ds/pica_native_fragment oot3d/pica_
+               oot3d/pica_toon_fragment oot3d/pica_uber_fragment oot3d/pica_caster_fragment)
+     triaevum_add_spirv_pack(renderer_spirv_pack_tests ../src/fast/${_pack}_binaries.cpp ../src/fast/${_pack}.spvpack)
+ endforeach()
+-# The iMMERSE module's pack, when the module is built (src/fast/immerse/LICENSE.md).
+-if(THREE_DS_RECOMP_ENABLE_IMMERSE)
+-    triaevum_add_spirv_pack(renderer_spirv_pack_tests ../src/fast/immerse/mxao_pass_binaries.cpp
+-        ../src/fast/immerse/mxao_pass.spvpack)
+-    target_include_directories(renderer_spirv_pack_tests PRIVATE ../src)
+-    target_compile_definitions(renderer_spirv_pack_tests PRIVATE ENABLE_OOT3D_IMMERSE)
+-endif()
+ triaevum_add_spirv_pack(renderer_spirv_pack_tests
+     ../../../tools/oot3d/native_pica_frontend/oot3d_native_vertex_binaries.cpp
+     ../../../tools/oot3d/native_pica_frontend/oot3d_native_vertex.spvpack)
+diff --git a/runtime/three_ds_recomp/tests/oot3d_effect_graph_tests.cpp b/runtime/three_ds_recomp/tests/oot3d_effect_graph_tests.cpp
+index 840cad24..57232d59 100644
+--- a/runtime/three_ds_recomp/tests/oot3d_effect_graph_tests.cpp
++++ b/runtime/three_ds_recomp/tests/oot3d_effect_graph_tests.cpp
+@@ -689,7 +689,7 @@ TEST(Oot3dDisplayEffectPlan, FaceNormalAmbientOcclusionReadsTheGeometryGuide) {
+     DisplayEffectPlanInput input;
+     input.WorldSurface = true;
+     input.PerspectiveAvailable = true;
+-    input.AmbientOcclusion = AmbientOcclusionMode::Mxao;
++    input.AmbientOcclusion = AmbientOcclusionMode::Gtao;
+     input.NativeSceneBoundary = true;
+     const auto contains = [](const auto& uses, const EffectResourceUse& use) {
+         return std::find(uses.begin(), uses.end(), use) != uses.end();
+@@ -714,53 +714,6 @@ TEST(Oot3dDisplayEffectPlan, FaceNormalAmbientOcclusionReadsTheGeometryGuide) {
+     EXPECT_FALSE(BuildDisplayEffectPlan(input).Graph.Attachments.Requires(PicaAuxiliaryOutput::OutlineGeometryGuide));
+ }
+ 
+-TEST(Oot3dDisplayEffectPlan, TemporalAmbientOcclusionReadsTheBoundaryMotion) {
+-    DisplayEffectPlanInput input;
+-    input.WorldSurface = true;
+-    input.PerspectiveAvailable = true;
+-    input.CameraAvailable = true;
+-    input.AmbientOcclusion = AmbientOcclusionMode::Mxao;
+-    input.NativeSceneBoundary = true;
+-
+-    // Without accumulation AO reads no motion and none is declared.
+-    const auto spatial = BuildDisplayEffectPlan(input);
+-    ASSERT_TRUE(spatial.Graph.Valid()) << spatial.Graph.Error;
+-    EXPECT_TRUE(spatial.Enabled(DisplayEffectPass::AmbientOcclusion));
+-    EXPECT_FALSE(spatial.Enabled(DisplayEffectPass::Motion));
+-    const auto spatialAo = spatial.Bindings(DisplayEffectPass::AmbientOcclusion);
+-    EXPECT_EQ(std::find(spatialAo.begin(), spatialAo.end(), Read(EffectResource::MotionVectors)), spatialAo.end());
+-
+-    // Accumulating, the boundary derives this frame's motion before AO.
+-    input.AmbientOcclusionTemporal = true;
+-    const auto temporal = BuildDisplayEffectPlan(input);
+-    ASSERT_TRUE(temporal.Graph.Valid()) << temporal.Graph.Error;
+-    EXPECT_TRUE(temporal.Enabled(DisplayEffectPass::Motion));
+-    const auto ao = temporal.Bindings(DisplayEffectPass::AmbientOcclusion);
+-    EXPECT_NE(std::find(ao.begin(), ao.end(), Read(EffectResource::MotionVectors)), ao.end());
+-    const auto order = [&temporal](std::string_view name) {
+-        return std::find(temporal.Graph.Order.begin(), temporal.Graph.Order.end(), name) - temporal.Graph.Order.begin();
+-    };
+-    EXPECT_LT(order("Motion"), order("AmbientOcclusion"));
+-    EXPECT_TRUE(temporal.Graph.Attachments.Requires(PicaAuxiliaryOutput::RigidMotionGuide));
+-
+-    // A presentation whose scene stages were resolved at that boundary keeps
+-    // no AO and derives no motion for it.
+-    input.NativeSceneBoundary = false;
+-    input.SceneEffectsResolved = true;
+-    const auto presentation = BuildDisplayEffectPlan(input);
+-    ASSERT_TRUE(presentation.Graph.Valid()) << presentation.Graph.Error;
+-    EXPECT_FALSE(presentation.Enabled(DisplayEffectPass::AmbientOcclusion));
+-    EXPECT_FALSE(presentation.Enabled(DisplayEffectPass::Motion));
+-
+-    // No camera, no history: AO stays spatial.
+-    input.NativeSceneBoundary = true;
+-    input.SceneEffectsResolved = false;
+-    input.CameraAvailable = false;
+-    const auto noCamera = BuildDisplayEffectPlan(input);
+-    EXPECT_TRUE(noCamera.Enabled(DisplayEffectPass::AmbientOcclusion));
+-    EXPECT_FALSE(noCamera.Enabled(DisplayEffectPass::Motion));
+-}
+-
+ TEST(Oot3dDisplayEffectPlan, GlobalIlluminationSpecularIsAReflectionSource) {
+     DisplayEffectPlanInput input;
+     input.WorldSurface = true;
+diff --git a/runtime/three_ds_recomp/tests/oot3d_graphics_foundation_tests.cpp b/runtime/three_ds_recomp/tests/oot3d_graphics_foundation_tests.cpp
+index b6171cef..482a9447 100644
+--- a/runtime/three_ds_recomp/tests/oot3d_graphics_foundation_tests.cpp
++++ b/runtime/three_ds_recomp/tests/oot3d_graphics_foundation_tests.cpp
+@@ -2582,10 +2582,12 @@ TEST(Oot3dRenderResolution,
+     }
+     settings.UpscalerMode = UpscalerQuality::UltraPerformance;
+     EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 1.0F / 3.0F);
+-    // The user's own scale keeps its range.
++    // The user's manual scale uses the low-end 1.50x minimum.
+     settings.AntiAliasing = AntiAliasingMode::Taa;
+     settings.InternalResolutionScale = 0.25F;
+-    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 0.5F);
++    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 1.5F);
++    settings.InternalResolutionScale = 5.0F;
++    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 5.0F);
+ }
+ 
+ TEST(Oot3dAntiAliasingFramePolicy,
+@@ -4044,14 +4046,6 @@ TEST(Oot3dPicaScanout, PolicySuppressesAllEffectsAlreadyComposited) {
+     EXPECT_EQ(output.Reflections, 1U);
+     EXPECT_EQ(output.Outline, 1U);
+ 
+-    // An MXAO debug view is shown only by the scene composite, never applied
+-    // as occlusion at scanout.
+-    input.Effects.AmbientOcclusion = Fast::Oot3d::AmbientOcclusionMode::Mxao;
+-    input.Effects.MxaoDebug = Fast::Oot3d::MxaoDebugView::DepthNormals;
+-    EXPECT_EQ(Fast::Oot3d::BuildPicaScanoutPushConstants(input).AmbientOcclusion, 0U);
+-    input.Effects.MxaoDebug = Fast::Oot3d::MxaoDebugView::Off;
+-    EXPECT_EQ(Fast::Oot3d::BuildPicaScanoutPushConstants(input).AmbientOcclusion, 1U);
+-
+     input.InputEncoding = Fast::Oot3d::SceneColorEncoding::Linear;
+     input.TargetSrgb = false;
+     output = Fast::Oot3d::BuildPicaScanoutPushConstants(input);
+@@ -4988,15 +4982,16 @@ TEST(Oot3dGraphicsSettings, EnhancedIsTheCapturedProfileAndToonKeepsItsBase) {
+     const auto enhanced = GraphicsSettingsService::Preset(GraphicsPreset::Enhanced);
+     EXPECT_EQ(enhanced.Preset, GraphicsPreset::Enhanced);
+     EXPECT_EQ(enhanced.Effects.SurfaceLighting, SurfaceLightingMode::PerPixelPbr);
+-    EXPECT_EQ(enhanced.Effects.AmbientOcclusion, AmbientOcclusionMode::Mxao);
+-    EXPECT_EQ(enhanced.Effects.MxaoNormals, MxaoNormalSource::Geometry);
++    EXPECT_EQ(enhanced.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
+     EXPECT_EQ(enhanced.Effects.DirectionalShadows.Mode, DirectionalShadowMode::VirtualShadowMaps);
+     EXPECT_EQ(enhanced.Effects.PointShadows.Mode, PointShadowMode::CubeMaps);
+-    EXPECT_TRUE(enhanced.Effects.MxaoTemporal);
++    EXPECT_EQ(enhanced.Effects.Reflections, ReflectionMode::Off);
++    EXPECT_EQ(enhanced.Effects.GlobalIllumination.Mode, GlobalIlluminationMode::Off);
+     EXPECT_EQ(enhanced.FrameRate, FrameRateMode::Interpolated2x);
+     EXPECT_FLOAT_EQ(enhanced.FovMultiplier, 1.1F);
+     EXPECT_EQ(enhanced.AntiAliasing, AntiAliasingMode::Off);
+-    EXPECT_EQ(enhanced.Grass.Quality, GrassQuality::Custom);
++    EXPECT_EQ(enhanced.Grass.Quality, GrassQuality::Off);
++    EXPECT_FLOAT_EQ(enhanced.InternalResolutionScale, 1.5F);
+     EXPECT_EQ(enhanced.UpscalerDlssModel, DlssModel::Transformer);
+     EXPECT_EQ(DlssRenderPreset(DlssModel::Transformer, UpscalerQuality::UltraPerformance), 11U);
+     EXPECT_EQ(DlssRenderPreset(DlssModel::Cnn, UpscalerQuality::UltraPerformance), 6U);
+@@ -5035,35 +5030,22 @@ TEST(Oot3dGraphicsSettings, EnhancedIsTheCapturedProfileAndToonKeepsItsBase) {
+     EXPECT_EQ(chosen.Grass.Rules.size(), current.Grass.Rules.size());
+     const auto toon = GraphicsSettingsService::Preset(GraphicsPreset::Toon);
+     EXPECT_EQ(toon.AntiAliasing, AntiAliasingMode::Fxaa);
+-    EXPECT_EQ(toon.Effects.AmbientOcclusion, AmbientOcclusionMode::Gtao);
++    EXPECT_EQ(toon.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
+     EXPECT_EQ(toon.Effects.Toon, ToonMode::PostProcessPreview);
+     EXPECT_EQ(toon.Effects.SurfaceLighting, SurfaceLightingMode::Native);
++    EXPECT_EQ(toon.Grass.Quality, GrassQuality::Off);
+ }
+ 
+-TEST(Oot3dGraphicsSettings, ClampsTheOriginalMxaoOptions) {
++TEST(Oot3dGraphicsSettings, DefaultsDisableHeavyEffectsAndProceduralGrass) {
+     using namespace Fast::Oot3d;
+-    auto settings = GraphicsSettingsService::Preset(GraphicsPreset::Custom);
+-    EXPECT_EQ(settings.Effects.MxaoNormals, MxaoNormalSource::Geometry);
+-    EXPECT_EQ(settings.Effects.MxaoDebug, MxaoDebugView::Off);
+-    settings.Effects.MxaoQuality = 9U;
+-    settings.Effects.MxaoShadingRate = 7U;
+-    settings.Effects.MxaoScreenRadius = 40.0F;
+-    settings.Effects.MxaoFadeDistance = -1.0F;
+-    settings.Effects.MxaoNormals = static_cast<MxaoNormalSource>(9);
+-    settings.Effects.MxaoDebug = static_cast<MxaoDebugView>(42);
+-    const auto value = GraphicsSettingsService::Validate(settings, GraphicsCapabilities{}).Value.Effects;
+-    EXPECT_EQ(value.MxaoQuality, 6U);
+-    EXPECT_EQ(value.MxaoShadingRate, 2U);
+-    EXPECT_FLOAT_EQ(value.MxaoScreenRadius, 10.0F);
+-    EXPECT_FLOAT_EQ(value.MxaoFadeDistance, 0.0F);
+-    EXPECT_EQ(value.MxaoNormals, MxaoNormalSource::Geometry);
+-    EXPECT_EQ(value.MxaoDebug, MxaoDebugView::Off);
+-    // The face-normal source and views are valid values.
+-    settings.Effects.MxaoNormals = MxaoNormalSource::Geometry;
+-    settings.Effects.MxaoDebug = MxaoDebugView::FaceDisagreement;
+-    const auto face = GraphicsSettingsService::Validate(settings, GraphicsCapabilities{}).Value.Effects;
+-    EXPECT_EQ(face.MxaoNormals, MxaoNormalSource::Geometry);
+-    EXPECT_EQ(face.MxaoDebug, MxaoDebugView::FaceDisagreement);
++    const GraphicsSettings defaults;
++    EXPECT_EQ(defaults.Preset, GraphicsPreset::Authentic);
++    EXPECT_EQ(defaults.Grass.Quality, GrassQuality::Off);
++    EXPECT_EQ(defaults.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
++    EXPECT_EQ(defaults.Effects.Reflections, ReflectionMode::Off);
++    EXPECT_EQ(defaults.Effects.GlobalIllumination.Mode, GlobalIlluminationMode::Off);
++    EXPECT_EQ(defaults.Effects.Toon, ToonMode::Off);
++    EXPECT_FLOAT_EQ(defaults.InternalResolutionScale, 1.5F);
+ }
+ 
+ TEST(Oot3dGraphicsSettings, GatesAndClampsPointShadows) {
+@@ -5651,31 +5633,6 @@ TEST(Oot3dGraphicsSettings, CapabilityGatesInvalidCombinations) {
+     EXPECT_EQ(result.Issues.size(), 3U);
+ }
+ 
+-TEST(Oot3dGraphicsSettings, MxaoRequiresItsProviderAndClampsItsControls) {
+-    using namespace Fast::Oot3d;
+-    GraphicsCapabilities capabilities;
+-    for (const auto capability : {GraphicsCapability::NriInterop, GraphicsCapability::SampledDepth,
+-                                  GraphicsCapability::NormalGuide, GraphicsCapability::ValidViewMetadata,
+-                                  GraphicsCapability::ImmerseMxao})
+-        capabilities.Set(capability, true);
+-    auto candidate = GraphicsSettingsService::Preset(GraphicsPreset::Custom);
+-    candidate.Effects.AmbientOcclusion = AmbientOcclusionMode::Mxao;
+-    candidate.Effects.MxaoMethod = static_cast<MxaoEstimator>(9);
+-    candidate.Effects.MxaoQuality = 9;
+-    candidate.Effects.MxaoFilter = 7;
+-    auto result = GraphicsSettingsService::Validate(candidate, capabilities);
+-    EXPECT_EQ(result.Value.Effects.AmbientOcclusion, AmbientOcclusionMode::Mxao);
+-    EXPECT_EQ(result.Value.Effects.MxaoMethod, MxaoEstimator::VisibilityBitmask);
+-    EXPECT_EQ(result.Value.Effects.MxaoQuality, 6U);
+-    EXPECT_EQ(result.Value.Effects.MxaoFilter, 2U);
+-    capabilities.Set(GraphicsCapability::ImmerseMxao, false, "provider unavailable");
+-    result = GraphicsSettingsService::Validate(candidate, capabilities);
+-    EXPECT_EQ(result.Value.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
+-    EXPECT_TRUE(std::any_of(result.Issues.begin(), result.Issues.end(), [](const auto& issue) {
+-        return issue.Field == "Graphics.Effects.AO.Mode" && issue.Message == "provider unavailable";
+-    }));
+-}
+-
+ TEST(Oot3dGraphicsSettings, AoTextureReliefKeepsItsLevelAndResetsUnknownOnes) {
+     using namespace Fast::Oot3d;
+     GraphicsCapabilities capabilities;
+diff --git a/runtime/three_ds_recomp/tests/oot3d_graphics_settings_persistence_tests.cpp b/runtime/three_ds_recomp/tests/oot3d_graphics_settings_persistence_tests.cpp
+index e3ac88f1..f89b649d 100644
+--- a/runtime/three_ds_recomp/tests/oot3d_graphics_settings_persistence_tests.cpp
++++ b/runtime/three_ds_recomp/tests/oot3d_graphics_settings_persistence_tests.cpp
+@@ -283,86 +283,10 @@ TEST(Oot3dGraphicsSettingsPersistence, PreservesLegacyCacaoAndExistingGtaoChoice
+     EXPECT_EQ(DeserializeGraphicsSettings(document).Value.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
+ }
+ 
+-TEST(Oot3dGraphicsSettingsPersistence, RoundTripsMxaoAndAddsItsDefaultsToOlderFiles) {
+-    using namespace Fast::Oot3d;
+-    auto settings = CompleteSettings();
+-    settings.Effects.AmbientOcclusion = AmbientOcclusionMode::Mxao;
+-    settings.Effects.MxaoMethod = MxaoEstimator::SolidAngle;
+-    settings.Effects.MxaoQuality = 4;
+-    settings.Effects.MxaoFilter = 2;
+-    settings.Effects.MxaoTemporal = true;
+-    settings.Effects.MxaoNormals = MxaoNormalSource::Renderer;
+-    settings.Effects.MxaoShadingRate = 2;
+-    settings.Effects.MxaoRadiusGrowsWithDistance = true;
+-    settings.Effects.MxaoScreenRadius = 4.5F;
+-    settings.Effects.MxaoOriginalFade = true;
+-    settings.Effects.MxaoFadeDistance = 0.4F;
+-    settings.Effects.MxaoDebug = MxaoDebugView::NormalDisagreement;
+-    const auto saved = SerializeGraphicsSettings(settings);
+-    EXPECT_EQ(saved["Effects"]["AO"]["Mxao"]["Normals"], "Renderer");
+-    EXPECT_EQ(saved["Effects"]["AO"]["Mxao"]["ShadingRate"], 2U);
+-    EXPECT_FALSE(saved["Effects"]["AO"]["Mxao"].contains("Debug"));
+-    EXPECT_EQ(saved["Effects"]["AO"]["Mode"], "MXAO");
+-    EXPECT_EQ(saved["Effects"]["AO"]["Mxao"]["Method"], "SolidAngle");
+-    EXPECT_EQ(saved["Effects"]["AO"]["Mxao"]["Temporal"], true);
+-    const auto loaded = DeserializeGraphicsSettings(saved);
+-    EXPECT_FALSE(loaded.NeedsRewrite);
+-    EXPECT_EQ(loaded.Value.Effects.AmbientOcclusion, AmbientOcclusionMode::Mxao);
+-    EXPECT_EQ(loaded.Value.Effects.MxaoMethod, MxaoEstimator::SolidAngle);
+-    EXPECT_EQ(loaded.Value.Effects.MxaoQuality, 4U);
+-    EXPECT_EQ(loaded.Value.Effects.MxaoFilter, 2U);
+-    EXPECT_TRUE(loaded.Value.Effects.MxaoTemporal);
+-    EXPECT_EQ(loaded.Value.Effects.MxaoNormals, MxaoNormalSource::Renderer);
+-    EXPECT_EQ(loaded.Value.Effects.MxaoShadingRate, 2U);
+-    EXPECT_TRUE(loaded.Value.Effects.MxaoRadiusGrowsWithDistance);
+-    EXPECT_FLOAT_EQ(loaded.Value.Effects.MxaoScreenRadius, 4.5F);
+-    EXPECT_TRUE(loaded.Value.Effects.MxaoOriginalFade);
+-    EXPECT_FLOAT_EQ(loaded.Value.Effects.MxaoFadeDistance, 0.4F);
+-    // Debug views are not saved.
+-    EXPECT_EQ(loaded.Value.Effects.MxaoDebug, MxaoDebugView::Off);
+-    // Files written before the original's remaining options get the defaults
+-    // (face normals) and are rewritten.
+-    // Face normals round-trip under their own name.
+-    auto geometry = settings;
+-    geometry.Effects.MxaoNormals = MxaoNormalSource::Geometry;
+-    const auto savedGeometry = SerializeGraphicsSettings(geometry);
+-    EXPECT_EQ(savedGeometry["Effects"]["AO"]["Mxao"]["Normals"], "Geometry");
+-    EXPECT_EQ(DeserializeGraphicsSettings(savedGeometry).Value.Effects.MxaoNormals, MxaoNormalSource::Geometry);
+-    auto withoutOptions = saved;
+-    for (const char* name : { "Normals", "ShadingRate", "IncreaseRadiusWithDistance", "ScreenRadius",
+-                              "OriginalFade", "FadeDistance" })
+-        withoutOptions["Effects"]["AO"]["Mxao"].erase(name);
+-    const auto optionDefaults = DeserializeGraphicsSettings(withoutOptions);
+-    EXPECT_TRUE(optionDefaults.NeedsRewrite);
+-    EXPECT_EQ(optionDefaults.Value.Effects.MxaoNormals, MxaoNormalSource::Geometry);
+-    EXPECT_EQ(optionDefaults.Value.Effects.MxaoShadingRate, 0U);
+-    EXPECT_FALSE(optionDefaults.Value.Effects.MxaoRadiusGrowsWithDistance);
+-    EXPECT_FLOAT_EQ(optionDefaults.Value.Effects.MxaoScreenRadius, 2.5F);
+-    EXPECT_FALSE(optionDefaults.Value.Effects.MxaoOriginalFade);
+-    EXPECT_FLOAT_EQ(optionDefaults.Value.Effects.MxaoFadeDistance, 0.25F);
+-    EXPECT_TRUE(optionDefaults.Value.Effects.MxaoTemporal);
+-    // Files written before temporal accumulation keep it off and are rewritten.
+-    auto spatial = saved;
+-    spatial["Effects"]["AO"]["Mxao"].erase("Temporal");
+-    const auto withoutTemporal = DeserializeGraphicsSettings(spatial);
+-    EXPECT_TRUE(withoutTemporal.NeedsRewrite);
+-    EXPECT_FALSE(withoutTemporal.Value.Effects.MxaoTemporal);
+-    EXPECT_EQ(withoutTemporal.Value.Effects.MxaoQuality, 4U);
+-    auto older = saved;
+-    older["Effects"]["AO"].erase("Mxao");
+-    const auto defaults = DeserializeGraphicsSettings(older);
+-    EXPECT_TRUE(defaults.NeedsRewrite);
+-    EXPECT_EQ(defaults.Value.Effects.AmbientOcclusion, AmbientOcclusionMode::Mxao);
+-    EXPECT_EQ(defaults.Value.Effects.MxaoMethod, MxaoEstimator::VisibilityBitmask);
+-    EXPECT_EQ(defaults.Value.Effects.MxaoQuality, 1U);
+-    EXPECT_EQ(defaults.Value.Effects.MxaoFilter, 1U);
+-    EXPECT_FALSE(defaults.Value.Effects.MxaoTemporal);
+-}
+-
+ TEST(Oot3dGraphicsSettingsPersistence, RoundTripsAoTextureReliefAndDefaultsOlderFilesToOff) {
+     using namespace Fast::Oot3d;
+     auto settings = CompleteSettings();
+-    settings.Effects.AmbientOcclusion = AmbientOcclusionMode::Mxao;
++    settings.Effects.AmbientOcclusion = AmbientOcclusionMode::Gtao;
+     settings.Effects.AoRelief = AoTextureRelief::Strong;
+     const auto saved = SerializeGraphicsSettings(settings);
+     EXPECT_EQ(saved["Effects"]["AO"]["TextureRelief"], "Strong");
+@@ -992,7 +916,7 @@ TEST(Oot3dGraphicsSettingsPersistence,
+               Fast::Oot3d::WindowMode::Windowed);
+     EXPECT_EQ(loaded.Value.OutputWidth, 1600U);
+     EXPECT_EQ(loaded.Value.OutputHeight, 900U);
+-    EXPECT_FLOAT_EQ(loaded.Value.InternalResolutionScale, 1.25F);
++    EXPECT_FLOAT_EQ(loaded.Value.InternalResolutionScale, 1.5F);
+     EXPECT_EQ(loaded.Value.AntiAliasing,
+               Fast::Oot3d::AntiAliasingMode::Msaa);
+     EXPECT_EQ(loaded.Value.MsaaSamples, 2U);
+@@ -1168,3 +1092,21 @@ TEST(GrassMaskPersistence, RoundTripDefaultsValidationAndPresetOwnership) {
+     document["Grass"]["Masks"] = "mistyped";
+     EXPECT_TRUE(DeserializeGraphicsSettings(document).Value.Grass.Masks.empty());
+ }
++
++TEST(Oot3dGraphicsSettingsPersistence, InternalRenderScaleHasLowEndRangeAndFineSteps) {
++    using namespace Fast::Oot3d;
++    const GraphicsSettings defaults;
++    EXPECT_FLOAT_EQ(defaults.InternalResolutionScale, 1.5F);
++    EXPECT_EQ(defaults.Grass.Quality, GrassQuality::Off);
++    EXPECT_EQ(defaults.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
++    EXPECT_EQ(defaults.Effects.Reflections, ReflectionMode::Off);
++    EXPECT_EQ(defaults.Effects.GlobalIllumination.Mode, GlobalIlluminationMode::Off);
++
++    auto settings = GraphicsSettingsService::Preset(GraphicsPreset::Custom);
++    settings.InternalResolutionScale = 1.53F;
++    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.55F);
++    settings.InternalResolutionScale = 0.5F;
++    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.5F);
++    settings.InternalResolutionScale = 5.5F;
++    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 5.0F);
++}
+diff --git a/runtime/three_ds_recomp/tests/oot3d_pica_display_transfer_tests.cpp b/runtime/three_ds_recomp/tests/oot3d_pica_display_transfer_tests.cpp
+index 5f8563ad..85e80b8b 100644
+--- a/runtime/three_ds_recomp/tests/oot3d_pica_display_transfer_tests.cpp
++++ b/runtime/three_ds_recomp/tests/oot3d_pica_display_transfer_tests.cpp
+@@ -96,7 +96,7 @@ TEST(Oot3dPicaDisplayTransfer, RejectsSamplingPastSource) {
+ TEST(Oot3dPicaDisplayTransfer, FractionalScaleAndOddOutputKeepValidNativeCommands) {
+     using namespace Fast::Oot3d;
+     for (const RenderExtent output : {RenderExtent{1280, 720}, {1024, 768}, {3840, 2160}, {1279, 719}}) {
+-        for (int percent = 50; percent <= 200; ++percent) {
++        for (int percent = 150; percent <= 500; percent += 5) {
+             const auto extent = ResolveNativePicaRenderExtent({480, 400}, output, percent / 100.0F);
+             const auto plan = BuildPicaDisplayTransferPlan(
+                 {480, 400, 240, 400, extent.Width, extent.Height, 0x01001000, NativeTopScreenAtPresentedDensity(output)});
+diff --git a/runtime/three_ds_recomp/tests/oot3d_pica_shader_pipeline_cache_tests.cpp b/runtime/three_ds_recomp/tests/oot3d_pica_shader_pipeline_cache_tests.cpp
+index 662ce972..a7fca61b 100644
+--- a/runtime/three_ds_recomp/tests/oot3d_pica_shader_pipeline_cache_tests.cpp
++++ b/runtime/three_ds_recomp/tests/oot3d_pica_shader_pipeline_cache_tests.cpp
+@@ -996,7 +996,7 @@ TEST(Oot3dPicaUberEffectProgram, DecisionsRecordTheDeclaredGuideOutputs) {
+     using namespace Fast::Oot3d;
+     PicaShaderPipelineCache cache;
+     EffectsSettings effects;
+-    effects.AmbientOcclusion = AmbientOcclusionMode::Mxao;
++    effects.AmbientOcclusion = AmbientOcclusionMode::Gtao;
+     auto request = VertexLitWorldRequest();
+     cache.BeginFrame(1U);
+     const auto& variant = cache.Resolve(request, effects);
+@@ -1015,7 +1015,7 @@ TEST(Oot3dPicaShaderPipelineCache, NormalGuideReadsTheAuthoredVertexNormalInEver
+     using namespace Fast::Oot3d;
+     PicaShaderPipelineCache cache;
+     EffectsSettings effects;
+-    effects.AmbientOcclusion = AmbientOcclusionMode::Mxao;
++    effects.AmbientOcclusion = AmbientOcclusionMode::Gtao;
+     auto request = VertexLitWorldRequest();
+     cache.BeginFrame(1U);
+     const auto typed = cache.Resolve(request, effects);
+@@ -1062,40 +1062,6 @@ TEST(Oot3dPicaShaderPipelineCache, NormalGuideReadsTheAuthoredVertexNormalInEver
+     EXPECT_EQ(canonical.VertexShaderSource, kTypedVertexShader);
+ }
+ 
+-TEST(Oot3dPicaShaderPipelineCache, FaceNormalReadersRequestTheGeometryGuide) {
+-    using namespace Fast::Oot3d;
+-    PicaShaderPipelineCache cache;
+-    EffectsSettings effects;
+-    effects.AmbientOcclusion = AmbientOcclusionMode::Mxao;
+-    effects.MxaoNormals = MxaoNormalSource::Depth;
+-    const auto request = VertexLitWorldRequest();
+-    cache.BeginFrame(1U);
+-    const auto depth = cache.Resolve(request, effects);
+-    EXPECT_FALSE(HasPicaShaderInstrumentationFeature(depth.RequestedFeatures,
+-                                                     PicaShaderInstrumentationFeature::FaceNormalGuide));
+-    const auto depthKey = depth.FragmentShaderKey;
+-
+-    effects.MxaoNormals = MxaoNormalSource::Geometry;
+-    cache.BeginFrame(2U);
+-    const auto face = cache.Resolve(request, effects);
+-    EXPECT_TRUE(HasPicaShaderInstrumentationFeature(face.RequestedFeatures,
+-                                                    PicaShaderInstrumentationFeature::FaceNormalGuide));
+-    EXPECT_NE(face.FragmentShaderKey, depthKey);
+-
+-    // The debug views that show face normals read them too; MXAO is their
+-    // only reader.
+-    effects.MxaoNormals = MxaoNormalSource::Depth;
+-    effects.MxaoDebug = MxaoDebugView::FaceDisagreement;
+-    EXPECT_TRUE(EffectsReadFaceNormal(effects));
+-    effects.MxaoDebug = MxaoDebugView::FaceNormals;
+-    EXPECT_TRUE(EffectsReadFaceNormal(effects));
+-    effects.MxaoDebug = MxaoDebugView::DepthNormals;
+-    EXPECT_FALSE(EffectsReadFaceNormal(effects));
+-    effects.MxaoNormals = MxaoNormalSource::Geometry;
+-    effects.AmbientOcclusion = AmbientOcclusionMode::Gtao;
+-    EXPECT_FALSE(EffectsReadFaceNormal(effects));
+-}
+-
+ TEST(Oot3dPicaShaderPipelineCache, AoTextureReliefBendsTheGuideFromTheColourTexture) {
+     using namespace Fast::Oot3d;
+     PicaShaderPipelineCache cache;
+diff --git a/runtime/three_ds_recomp/tests/renderer_spirv_pack_tests.cpp b/runtime/three_ds_recomp/tests/renderer_spirv_pack_tests.cpp
+index 427b4f06..0d97506b 100644
+--- a/runtime/three_ds_recomp/tests/renderer_spirv_pack_tests.cpp
++++ b/runtime/three_ds_recomp/tests/renderer_spirv_pack_tests.cpp
+@@ -1,7 +1,4 @@
+ // SPIR-V packs: format round trip, malformed packs, and the embedded families.
+-#ifdef ENABLE_OOT3D_IMMERSE
+-#include "fast/immerse/mxao_pass_binaries.h"
+-#endif
+ #include "fast/oot3d/pica_caster_fragment_binaries.h"
+ #include "fast/oot3d/pica_temporal_fragment_binaries.h"
+ #include "fast/oot3d/pica_toon_fragment_artifact.h"
+@@ -140,11 +137,6 @@ TEST(SpirvPack, EmbeddedFamiliesHoldTheirModules) {
+     ExpectSpirvModules(Fast::Oot3d::UberFragmentArtifacts(), 24U);
+     ExpectSpirvModules(Fast::Oot3d::CasterFragmentArtifacts(), 4U);
+     ExpectSpirvModules(BuiltinPassArtifacts(), 87U); // 70 + 9 diffuse GI pass kernels + its OOT3D adapter (M5), 2 grass raster-depth fragments, 3 contact shadow lengths, 2 upscaler orientation turns
+-#ifdef ENABLE_OOT3D_IMMERSE
+-    // The iMMERSE module hands its pack to the host, which reads it.
+-    const auto mxaoEntries = ReadSpirvPack(Fast::Immerse::MxaoPassPack());
+-    ExpectSpirvModules(PassShaderArtifactsFromPack(mxaoEntries), 6U);
+-#endif
+     ExpectSpirvModules(Oot3dNativeGame::TitleVertexArtifacts(), 8U);
+     ExpectSpirvModules(Oot3dNativeGame::TitlePassArtifacts(), 6U);
+     for (const auto& artifact : Oot3dNativeGame::TitleVertexArtifacts())
+diff --git a/tools/renderer/tev_program/CMakeLists.txt b/tools/renderer/tev_program/CMakeLists.txt
+index cb741999..0146002d 100644
+--- a/tools/renderer/tev_program/CMakeLists.txt
++++ b/tools/renderer/tev_program/CMakeLists.txt
+@@ -296,13 +296,6 @@ endif()
+ add_test(NAME builtin_pass_artifacts COMMAND build_pass_artifacts --check)
+ set_tests_properties(builtin_pass_artifacts PROPERTIES TIMEOUT 120)
+ 
+-# The iMMERSE module's GPU tests and pass artifacts live with the module, under
+-# its own licence (runtime/three_ds_recomp/src/fast/immerse/LICENSE.md).
+-option(THREE_DS_RECOMP_ENABLE_IMMERSE "Build the iMMERSE module's tests (MXAO), under its own licence" ON)
+-if(THREE_DS_RECOMP_ENABLE_IMMERSE)
+-    include("${runtime}/src/fast/immerse/tests/gpu_tests.cmake")
+-endif()
+-
+ add_executable(grass_motion_gpu_tests grass_motion_gpu_tests.cpp
+     "${runtime}/src/fast/oot3d/grass_gpu_instance_compactor.cpp"
+     "${runtime}/src/fast/oot3d/grass_gpu_selection.cpp"
+diff --git a/tools/triaevum_release/audit_release.py b/tools/triaevum_release/audit_release.py
+index 6de4c390..591f6148 100644
+--- a/tools/triaevum_release/audit_release.py
++++ b/tools/triaevum_release/audit_release.py
+@@ -306,8 +306,7 @@ def audit_release(
+         roles_seen.add(role)
+         declared[relative] = item
+ 
+-    # A separately licensed module (the iMMERSE library, the DLSS module and
+-    # NVIDIA's DLSS runtime) ships under its own role, never as an ordinary
++    # The DLSS module and NVIDIA's runtime ship under their own role, never as an ordinary
+     # runtime library.
+     separate_modules = [str(name) for name in policy.get("separately_licensed_modules", [])]
+     for relative, item in declared.items():
+diff --git a/tools/triaevum_release/prepare_release.py b/tools/triaevum_release/prepare_release.py
+index ea3f7e59..a190aacc 100644
+--- a/tools/triaevum_release/prepare_release.py
++++ b/tools/triaevum_release/prepare_release.py
+@@ -132,12 +132,6 @@ def prepare(args) -> dict:
+     for item in layout["files"]:
+         if item["source"].startswith("build-release/"):
+             item["source"] = str(artifacts[Path(item["source"]).name].resolve())
+-    # The separately licensed iMMERSE module (MXAO), its own library beside the
+-    # runtime; its licences are already in the layout.
+-    if "immerse" in targets:
+-        layout["files"].append({"source": str(Path(targets["immerse"]).resolve()),
+-                                "path": Path(targets["immerse"]).name,
+-                                "role": "separately_licensed_module"})
+     # The separately licensed DLSS module, the only binary that links NVIDIA's
+     # NGX SDK, beside NVIDIA's own DLSS runtime and the SDK licence they are
+     # distributed under (runtime/three_ds_recomp/src/fast/dlss/LICENSE.md).
+diff --git a/tools/triaevum_release/qualify_windows_battery.example.json b/tools/triaevum_release/qualify_windows_battery.example.json
+index 5cb31efb..49c49d52 100644
+--- a/tools/triaevum_release/qualify_windows_battery.example.json
++++ b/tools/triaevum_release/qualify_windows_battery.example.json
+@@ -20,7 +20,7 @@
+       "name": "gpu",
+       "dir": "<GPU test build tree>",
+       "build_command": ["cmd.exe", "/c", "<script that runs ninja -C the GPU test tree>", "-j", "4"],
+-      "targets": ["build_fragment_artifacts", "build_pass_artifacts", "build_immerse_pass_artifacts", "build_vertex_artifacts"],
++      "targets": ["build_fragment_artifacts", "build_pass_artifacts", "build_vertex_artifacts"],
+       "test_jobs": 1
+     },
+     {
+@@ -39,7 +39,6 @@
+     {"name": "uber", "command": ["<GPU test build tree>/build_fragment_artifacts.exe", "--uber", "--check"]},
+     {"name": "casters", "command": ["<GPU test build tree>/build_fragment_artifacts.exe", "--casters", "--check"]},
+     {"name": "pass", "command": ["<GPU test build tree>/build_pass_artifacts.exe", "--check"]},
+-    {"name": "immerse", "command": ["<GPU test build tree>/build_immerse_pass_artifacts.exe", "--check"]},
+     {"name": "vertex", "command": ["<GPU test build tree>/build_vertex_artifacts.exe", "--check",
+                                    "<private extracted title>/romfs/CmbVShader.shbin",
+                                    "<private extracted title>/romfs/profile.shbin"]},
+diff --git a/tools/triaevum_release/release_policy.json b/tools/triaevum_release/release_policy.json
+index ceebb5ca..eeb1dcb1 100644
+--- a/tools/triaevum_release/release_policy.json
++++ b/tools/triaevum_release/release_policy.json
+@@ -37,8 +37,6 @@
+     "LICENSES/Capstone-BSD.txt",
+     "LICENSES/PyInstaller-GPL-2.0-or-later-with-bootloader-exception.txt",
+     "LICENSES/LLVM-exception.txt",
+-    "LICENSES/iMMERSE-MXAO.md",
+-    "LICENSES/iMMERSE-LICENSE.txt",
+     "LICENSES/SingleScreen-3.0.md",
+     "resources/topscreen/singlescreen-3.0/custom_ui01.ctxb",
+     "resources/topscreen/singlescreen-3.0/zelda_link_ext.zar"
+@@ -61,7 +59,7 @@
+         "forge_tool_resource": ["lib/clang/*", "lib/clang/**/*"],
+         "forge_runtime_module": ["forge/*.dll"],
+         "runtime_library": ["*.dll", "bin/*.dll"],
+-        "separately_licensed_module": ["triaevum_immerse.dll", "triaevum_dlss.dll", "nvngx_dlss.dll"],
++        "separately_licensed_module": ["triaevum_dlss.dll", "nvngx_dlss.dll"],
+         "optional_vulkan_runtime": ["amd_fidelityfx_vk.dll"],
+         "precompiled_title": ["titles/*/triaevum_title_aot.dll"]
+       },
+@@ -74,7 +72,7 @@
+         "forge_runtime_module": ["forge/oot3d_game_module.so", "forge/libshaderc.so.1", "forge/libshaderc_shared.so", "forge/libshaderc_shared.so.*", "forge/libglslang.so", "forge/libglslang.so.*", "forge/libSPIRV-Tools.so", "forge/libSPIRV-Tools.so.*", "forge/libSPIRV-Tools-opt.so", "forge/libSPIRV-Tools-opt.so.*"],
+         "shader_preparation_tool": ["forge/oot3d_native_pica_aot_compiler", "forge/oot3d_native_nri_pipeline_prepare"],
+         "runtime_library": ["triaevum_title_aot.so", "lib/*.so", "lib/*.so.*", "lib/compat-cxx/*.so.*"],
+-        "separately_licensed_module": ["libtriaevum_immerse.so", "lib/libtriaevum_immerse.so", "libtriaevum_dlss.so", "lib/libtriaevum_dlss.so", "libnvidia-ngx-dlss.so.*", "lib/libnvidia-ngx-dlss.so.*"],
++        "separately_licensed_module": ["libtriaevum_dlss.so", "lib/libtriaevum_dlss.so", "libnvidia-ngx-dlss.so.*", "lib/libnvidia-ngx-dlss.so.*"],
+         "forge_frozen_resource": ["_internal/*", "_internal/**/*"],
+         "precompiled_title": ["titles/*/triaevum_title_aot.so"]
+       },
+@@ -90,7 +88,7 @@
+     "revision_recipe",
+     "corresponding_source"
+   ],
+-  "separately_licensed_modules": ["triaevum_immerse.dll", "libtriaevum_immerse.so", "triaevum_dlss.dll", "libtriaevum_dlss.so", "nvngx_dlss.dll", "libnvidia-ngx-dlss.so.*"],
++  "separately_licensed_modules": ["triaevum_dlss.dll", "libtriaevum_dlss.so", "nvngx_dlss.dll", "libnvidia-ngx-dlss.so.*"],
+   "vulkan_import_exempt_roles": ["optional_vulkan_runtime"],
+   "proprietary_sdk_markers": {
+     "markers": ["NVSDK_NGX_"],
+@@ -133,8 +131,6 @@
+     "CMakeLists.txt",
+     "tools/oot3d/ui_contract/CMakeLists.txt",
+     "tools/oot3d/ui_contract/README.md",
+-    "runtime/three_ds_recomp/src/fast/immerse/LICENSE.md",
+-    "runtime/three_ds_recomp/src/fast/immerse/LICENSE-iMMERSE.txt",
+     "runtime/three_ds_recomp/src/fast/dlss/LICENSE.md"
+   ],
+   "source_archive_required_manifests": [
+diff --git a/tools/triaevum_release/runtime_release_layout.example.json b/tools/triaevum_release/runtime_release_layout.example.json
+index 0e5791d8..71a0e3e6 100644
+--- a/tools/triaevum_release/runtime_release_layout.example.json
++++ b/tools/triaevum_release/runtime_release_layout.example.json
+@@ -64,8 +64,6 @@
+     {"source": "LICENSES/PyInstaller-GPL-2.0-or-later-with-bootloader-exception.txt", "path": "LICENSES/PyInstaller-GPL-2.0-or-later-with-bootloader-exception.txt", "role": "license"},
+     {"source": "LICENSES/LLVM-exception.txt", "path": "LICENSES/LLVM-exception.txt", "role": "license"},
+     {"source": "runtime/three_ds_recomp/LICENSE", "path": "LICENSES/libultraship-MIT.txt", "role": "license"},
+-    {"source": "runtime/three_ds_recomp/src/fast/immerse/LICENSE.md", "path": "LICENSES/iMMERSE-MXAO.md", "role": "license"},
+-    {"source": "runtime/three_ds_recomp/src/fast/immerse/LICENSE-iMMERSE.txt", "path": "LICENSES/iMMERSE-LICENSE.txt", "role": "license"},
+     {"source": "tools/triaevum_release/supported_revisions.json", "path": "recipes/oot3d.json", "role": "revision_recipe"},
+     {"source": "build-release/TriAevum-source.zip", "path": "source/TriAevum-source.zip", "role": "corresponding_source"}
+   ]
+diff --git a/tools/triaevum_release/test_product_graphics_defaults.py b/tools/triaevum_release/test_product_graphics_defaults.py
+index c71c8ef1..cb5b9fe1 100644
+--- a/tools/triaevum_release/test_product_graphics_defaults.py
++++ b/tools/triaevum_release/test_product_graphics_defaults.py
+@@ -63,11 +63,12 @@ class ProductGraphicsDefaultsTests(unittest.TestCase):
+         self.assertEqual(graphics["Effects"]["SurfaceLighting"], "PerPixelPBR")
+         self.assertEqual(graphics["Effects"]["DirectionalShadows"]["Mode"], "VirtualShadowMaps")
+         self.assertEqual(graphics["Effects"]["PointShadows"]["Mode"], "CubeMaps")
+-        self.assertEqual(graphics["Effects"]["AO"]["Mode"], "MXAO")
++        self.assertEqual(graphics["Effects"]["AO"]["Mode"], "Off")
+         self.assertEqual(graphics["Effects"]["GlobalIllumination"]["Mode"], "Off")
+         self.assertEqual(graphics["Effects"]["Reflections"]["Mode"], "Off")
+         self.assertEqual(graphics["Effects"]["Toon"]["Mode"], "Off")
+-        self.assertEqual(graphics["Grass"]["Quality"], "Custom")
++        self.assertEqual(graphics["Grass"]["Quality"], "Off")
++        self.assertAlmostEqual(graphics["RenderScale"], 1.5)
+         self.assertEqual(len(graphics["Grass"]["Sources"]), 25)
+         self.assertEqual(graphics["GrassSavedPreset"], graphics["Grass"])
+         self.assertEqual((graphics["Output"]["Width"], graphics["Output"]["Height"]), (1280, 720))
+diff --git a/tools/triaevum_release/test_release_audit.py b/tools/triaevum_release/test_release_audit.py
+index 2c926cfa..3a3cea7f 100644
+--- a/tools/triaevum_release/test_release_audit.py
++++ b/tools/triaevum_release/test_release_audit.py
+@@ -62,9 +62,6 @@ FILES = {
+         b"PyInstaller test fixture\n",
+     ),
+     "LICENSES/LLVM-exception.txt": ("license", b"LLVM exception fixture\n"),
+-    "LICENSES/iMMERSE-MXAO.md": ("license", b"iMMERSE module exception fixture\n"),
+-    "LICENSES/iMMERSE-LICENSE.txt": ("license", b"iMMERSE license fixture\n"),
+-    "triaevum_immerse.dll": ("separately_licensed_module", b"MZ iMMERSE module fixture"),
+     # The DLSS module is the one binary allowed to contain NGX code.
+     "triaevum_dlss.dll": ("separately_licensed_module", b"MZ DLSS module fixture NVSDK_NGX_VULKAN_Init"),
+     "nvngx_dlss.dll": ("separately_licensed_module", b"MZ NVIDIA DLSS runtime fixture"),
+@@ -185,20 +182,6 @@ class PublicReleaseAuditTests(unittest.TestCase):
+                                     enforce_readiness=False)
+             self.assertFalse((root / "output").exists())
+ 
+-    def test_separately_licensed_module_keeps_its_role(self) -> None:
+-        with tempfile.TemporaryDirectory() as temporary:
+-            root = Path(temporary)
+-            write_clean_package(root)
+-            manifest_path = root / "release-manifest.json"
+-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+-            for item in manifest["files"]:
+-                if item["path"] == "triaevum_immerse.dll":
+-                    item["role"] = "runtime_library"
+-            atomic_write_json(manifest_path, manifest)
+-            result = audit_release(root)
+-            self.assertFalse(result.ok)
+-            self.assertTrue(any("separately licensed" in error for error in result.errors), result.errors)
+-
+     def test_dlss_module_and_nvidia_runtime_keep_their_role(self) -> None:
+         for relative in ("triaevum_dlss.dll", "nvngx_dlss.dll"):
+             with self.subTest(path=relative), tempfile.TemporaryDirectory() as temporary:
+diff --git a/tools/triaevum_release/tests/CMakeLists.txt b/tools/triaevum_release/tests/CMakeLists.txt
+index 5623bc14..b87ee4e6 100644
+--- a/tools/triaevum_release/tests/CMakeLists.txt
++++ b/tools/triaevum_release/tests/CMakeLists.txt
+@@ -31,14 +31,6 @@ target_include_directories(triaevum_f1_settings_smoke PRIVATE
+     ${PROJECT_SOURCE_DIR}/runtime/three_ds_recomp/src/fast/renderer)
+ target_link_libraries(triaevum_f1_settings_smoke PRIVATE
+     three_ds_recomp_runtime oot3d_ui_topscreen oot3d_native_control_config)
+-# The MXAO controls are labelled by the iMMERSE module, a separate library the
+-# runtime loads from beside the executable: copied beside the smoke test.
+-if(TARGET triaevum_immerse)
+-    target_compile_definitions(triaevum_f1_settings_smoke PRIVATE ENABLE_OOT3D_IMMERSE)
+-    add_dependencies(triaevum_f1_settings_smoke triaevum_immerse)
+-    add_custom_command(TARGET triaevum_f1_settings_smoke POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+-        "$<TARGET_FILE:triaevum_immerse>" "$<TARGET_FILE_DIR:triaevum_f1_settings_smoke>")
+-endif()
+ if(WIN32)
+     target_compile_definitions(triaevum_f1_settings_smoke PRIVATE NOMINMAX)
+     set_property(TARGET triaevum_f1_settings_smoke PROPERTY MSVC_RUNTIME_LIBRARY
+diff --git a/tools/triaevum_release/tests/f1_settings_panel_smoke.cpp b/tools/triaevum_release/tests/f1_settings_panel_smoke.cpp
+index 5c82c85d..20e1d880 100644
+--- a/tools/triaevum_release/tests/f1_settings_panel_smoke.cpp
++++ b/tools/triaevum_release/tests/f1_settings_panel_smoke.cpp
+@@ -1523,16 +1523,6 @@ int main(int argc, char** argv) try {
+         // The remaining tabs close up over the next frames.
+         Frame(); Frame();
+         Click("Ambient Occlusion");
+-        // The credits close the page: show all of it so its text is logged.
+-        const auto pageSize = size;
+-        size = ImVec2(760, 2600);
+-        Frame();
+-        Frame(true);
+-        Check(loggedPanelText.find("iMMERSE by Pascal Gilcher") != std::string::npos &&
+-                  loggedPanelText.find("all rights reserved") != std::string::npos &&
+-                  loggedPanelText.find("Licence exception") != std::string::npos,
+-              "Ambient Occlusion lacks the MXAO credit and licence exception");
+-        size = pageSize;
+         Click("Materials");
+         for (const char* section : {"Texture packs", "Material editor", "Reflection materials"}) Find(section);
+         Click("Display");
+@@ -1629,8 +1619,9 @@ int main(int argc, char** argv) try {
+     }
+     Select("Graphics preset", "Enhanced");
+     Check(runtime.Snapshot().Preset == GraphicsPreset::Enhanced &&
+-              runtime.Snapshot().Effects.AmbientOcclusion == AmbientOcclusionMode::Mxao &&
+-              runtime.Snapshot().Effects.MxaoNormals == MxaoNormalSource::Geometry &&
++              runtime.Snapshot().Effects.AmbientOcclusion == AmbientOcclusionMode::Off &&
++              runtime.Snapshot().Grass.Quality == GrassQuality::Off &&
++              runtime.Snapshot().InternalResolutionScale == 1.5F &&
+               runtime.Snapshot().TexturePacks.Azahar.LoadCustomTextures &&
+               runtime.Snapshot().TexturePacks.Azahar.LoadDirectory == "pack",
+           "Enhanced is not the captured profile or replaced the texture pack");
+@@ -1908,98 +1899,14 @@ int main(int argc, char** argv) try {
+               runtime.Snapshot().Effects.AoHorizonAngleThreshold == 0.12F &&
+               runtime.Snapshot().Effects.AoBlurPassCount == 5,
+           "original CACAO controls did not apply");
+-#ifdef ENABLE_OOT3D_IMMERSE
+-    // The MXAO controls belong to the iMMERSE module (fast/immerse/mxao_settings_panel.cpp).
+-    Select("Ambient occlusion", "iMMERSE MXAO");
+-    Select("MXAO quality", "High");
+-    Select("MXAO method", "Solid angle");
+-    EditScalar("MXAO radius", "2.5");
+-    EditScalar("MXAO amount", "1.5");
+-    EditScalar("MXAO filter quality", "2");
+-    const auto mxao = runtime.Snapshot().Effects;
+-    Check(mxao.AmbientOcclusion == AmbientOcclusionMode::Mxao && mxao.MxaoQuality == 2 &&
+-              mxao.MxaoMethod == MxaoEstimator::SolidAngle && mxao.AoRadius == 2.5F && mxao.AoStrength == 1.5F &&
+-              mxao.MxaoFilter == 2 && mxao.AoHorizonAngleThreshold == 0.12F,
+-          "MXAO controls did not apply or disturbed the CACAO controls");
+-    Click("MXAO temporal accumulation");
+-    Check(runtime.Snapshot().Effects.MxaoTemporal && runtime.Snapshot().Effects.MxaoQuality == 2 &&
+-              runtime.Snapshot().Effects.MxaoFilter == 2,
+-          "MXAO temporal accumulation did not apply or disturbed the MXAO controls");
+-    // The original's remaining options and the debug views.
+-    Select("MXAO quality", "IDGAF");
+-    Select("MXAO shading rate", "Quarter rate");
+-    Select("MXAO normals", "Renderer normals");
+-    Click("Increase radius with distance");
+-    EditScalar("MXAO sample radius", "4");
+-    Click("Original fade");
+-    EditScalar("Fade out distance", "0.5");
+-    Select("MXAO debug view", "Normal disagreement");
+-    {
+-        const auto options = runtime.Snapshot().Effects;
+-        Check(options.MxaoQuality == 6 && options.MxaoShadingRate == 2 &&
+-                  options.MxaoNormals == MxaoNormalSource::Renderer && options.MxaoRadiusGrowsWithDistance &&
+-                  options.MxaoScreenRadius == 4.0F && options.MxaoOriginalFade && options.MxaoFadeDistance == 0.5F &&
+-                  options.MxaoDebug == MxaoDebugView::NormalDisagreement && options.AoRadius == 2.5F &&
+-                  options.MxaoTemporal,
+-              "the original MXAO options did not apply or disturbed the other MXAO controls");
+-    }
+-    // Face normals and the views that compare them.
+-    Select("MXAO normals", "Face normals");
+-    Select("MXAO debug view", "Face vs depth normals");
+-    Check(runtime.Snapshot().Effects.MxaoNormals == MxaoNormalSource::Geometry &&
+-              runtime.Snapshot().Effects.MxaoDebug == MxaoDebugView::FaceDisagreement,
+-          "MXAO face normals or their debug view did not apply");
+-    Select("MXAO debug view", "Face normals");
+-    Check(runtime.Snapshot().Effects.MxaoDebug == MxaoDebugView::FaceNormals,
+-          "the MXAO face normal view did not apply");
+-    Select("MXAO debug view", "Off");
+-    Click("Original fade");
+-    Click("Increase radius with distance");
+-    Select("MXAO normals", "From depth (original)");
+-    Check(runtime.Snapshot().Effects.MxaoNormals == MxaoNormalSource::Depth, "MXAO depth normals cannot be selected");
+-    Select("MXAO normals", "Face normals");
+-    Select("MXAO shading rate", "Full rate");
+-    Select("MXAO quality", "High");
+-    {
+-        const auto restored = runtime.Snapshot().Effects;
+-        Check(restored.MxaoDebug == MxaoDebugView::Off, "the MXAO debug view cannot be turned off");
+-        Check(restored.MxaoNormals == MxaoNormalSource::Geometry, "MXAO face normals cannot be restored");
+-        Check(!restored.MxaoRadiusGrowsWithDistance, "MXAO increase radius with distance cannot be cleared");
+-        Check(!restored.MxaoOriginalFade, "the MXAO original fade cannot be cleared");
+-        Check(restored.MxaoShadingRate == 0, "the MXAO full shading rate cannot be restored");
+-    }
+-    Select("AO texture relief", "Strong");
+-    Check(runtime.Snapshot().Effects.AoRelief == AoTextureRelief::Strong &&
+-              runtime.Snapshot().Effects.MxaoQuality == 2,
+-          "AO texture relief did not apply or disturbed the MXAO controls");
+-#endif
+     Select("Ambient occlusion", "Multiscale GTAO");
+     Select("AO texture relief", "Subtle");
+     Check(runtime.Snapshot().Effects.AoRelief == AoTextureRelief::Subtle &&
+               runtime.Snapshot().Effects.AmbientOcclusion == AmbientOcclusionMode::Gtao,
+           "AO texture relief is not shared by the AO providers");
+     Select("AO texture relief", "Off");
+-#ifdef ENABLE_OOT3D_IMMERSE
+-    Select("Ambient occlusion", "iMMERSE MXAO");
+-    Check(runtime.Snapshot().Effects.AoRelief == AoTextureRelief::Off && runtime.Snapshot().Effects.MxaoTemporal,
+-          "cannot disable AO texture relief, or another provider dropped MXAO accumulation");
+-#endif
+-    runtime.SetCapability(GraphicsCapability::ImmerseMxao, false, "provider unavailable");
+-    Frame();
+-#ifdef ENABLE_OOT3D_IMMERSE
+-    // A selected provider that is not available (the iMMERSE module is not
+-    // installed) renders Off; the preference stays.
+-    Check(runtime.Snapshot().Effects.AmbientOcclusion == AmbientOcclusionMode::Mxao &&
+-              runtime.SnapshotForRendering().Value.Effects.AmbientOcclusion == AmbientOcclusionMode::Off,
+-          "an unavailable MXAO is rendered, or its preference was dropped");
+-#endif
+-    Select("Ambient occlusion", "Off");
+-    Click("Ambient occlusion");
+-    Check(Find("iMMERSE MXAO").Disabled && !Find("Multiscale GTAO").Disabled,
+-          "MXAO capability incorrectly disabled GTAO or allowed unsupported MXAO");
+-    Click("Off");
+-    runtime.SetCapability(GraphicsCapability::ImmerseMxao, true);
+-    Frame();
++      Select("Ambient occlusion", "Off");
++      Frame();
+     runtime.SetCapability(GraphicsCapability::FidelityFxCacao, false, "provider unavailable");
+     Frame();
+     Select("Ambient occlusion", "Off");

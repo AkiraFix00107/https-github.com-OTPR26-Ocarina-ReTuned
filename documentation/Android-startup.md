@@ -13,8 +13,11 @@ A successful startup check does not guarantee correct rendering or performance.
 Restart to apply a selection, or choose Use system driver to revert. The existing
 startup-recovery screen also offers system-driver recovery after a crash.
 
-Vulkan 1.2 is still required. A Vulkan 1.1 driver exposing newer extensions is not
-currently supported by the renderer's initialization path.
+The system Vulkan driver is selected by default; importing a custom driver is
+optional. Vulkan 1.1 is the renderer's baseline. Synchronization2 and dynamic
+rendering are used only when available; NRI falls back to legacy queue submission,
+barriers, and render passes. Mali support remains experimental and has not been
+tested on hardware.
 
 ## Reporting startup failures
 
@@ -36,7 +39,7 @@ The next diagnostics update distinguishes instance creation, surface creation,
 physical-device selection, logical-device creation, pipeline-cache creation, and
 command-resource creation. Candidate Vulkan versions are recorded before adapter
 selection, including when the renderer rejects a candidate. The renderer requires
-Vulkan 1.2; Android's advertised feature version alone does not establish the
+Vulkan 1.1; Android's advertised feature version alone does not establish the
 driver's runtime version.
 
 Caught native exceptions mark recovery as pending. Recognized errors retain the

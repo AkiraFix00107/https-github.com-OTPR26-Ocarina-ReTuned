@@ -48,7 +48,7 @@ inline void DrawAndroidGraphicsDriver(){
  if(env->ExceptionCheck())env->ExceptionClear();
  if(restart&&ImGui::Button("Restart to apply"))action("retunedRestartForDriver");
  ImGui::EndDisabled();
- ImGui::TextWrapped("Choose a trusted Android driver ZIP for your GPU. Mali support is experimental and has not been hardware-tested. Vulkan 1.2 is required. Change drivers before starting gameplay; restart the app to apply.");
+ ImGui::TextWrapped("The system Vulkan driver is used by default; custom drivers are optional. The renderer supports Vulkan 1.1 and uses newer features only when available. Mali support is experimental and has not been hardware-tested.");
  env->DeleteLocalRef(type);env->DeleteLocalRef(activity);
 }
 inline void DrawAndroidMods(){
