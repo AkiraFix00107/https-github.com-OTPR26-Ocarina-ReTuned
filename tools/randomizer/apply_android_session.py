@@ -83,7 +83,9 @@ std::map<std::filesystem::path,void*> RetainedTitleModules;
 const Oot3dWholeAotProgramV2* SessionWholeProgram=nullptr;
 const Oot3dDirectAotProgramV1* SessionDirectProgram=nullptr;
 bool SessionWholeQueried=false,SessionDirectQueried=false;''')
-    patch(loader,'#include <vector>','#include <vector>\n#include <map>')
+    source=loader.read_text()
+    if '#include <map>' not in source:
+        patch(loader,'#include <exception>','#include <exception>\n#include <map>')
     patch(loader,'  static void* module = []() noexcept -> void* {','''  if(SessionModule)return SessionModule;
   SessionModule = []() noexcept -> void* {''')
     patch(loader,'      return dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);','''      if(auto found=RetainedTitleModules.find(path);found!=RetainedTitleModules.end())return found->second;
