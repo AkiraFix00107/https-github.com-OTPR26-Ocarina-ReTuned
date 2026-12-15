@@ -1,4 +1,4 @@
-"""Apply the Android low-end profile and omit the separately licensed MXAO module."""
+"""Apply Android's low-end profile and omit the separately licensed AO module."""
 from pathlib import Path
 import shutil
 import subprocess

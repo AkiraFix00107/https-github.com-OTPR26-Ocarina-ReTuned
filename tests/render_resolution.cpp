@@ -1,10 +1,22 @@
 #include "../tools/frontend/render_resolution.h"
 #include "../tools/native/apple/television_resolution.h"
 #include <cassert>
+#include <cmath>
 #include <limits>
 #include <string>
 int main() {
     using namespace RetunedFrontend;
+#if defined(__ANDROID__)
+    auto extent = GameplayResolution(640, 480, 1.5f);
+    assert(extent.Width == 960 && extent.Height == 720);
+    extent = GameplayResolution(640, 480, 5.f);
+    assert(extent.Width == 3200 && extent.Height == 2400);
+    assert(GameplayScale(0.f) == 1.5f);
+    assert(std::abs(GameplayScale(1.53f) - 1.55f) < .0001f);
+    assert(GameplayScale(3.f) == 3.f);
+    assert(GameplayScale(5.5f) == 5.f);
+    assert(GameplayScale(std::numeric_limits<float>::quiet_NaN()) == DefaultRenderScale);
+#else
     const auto scale = GameplayScaleForHeight(720, 2160);
     auto extent = GameplayResolution(3840, 2160, scale);
     assert(extent.Width == 1280 && extent.Height == 720);
@@ -19,6 +31,7 @@ int main() {
     assert(GameplayScale(0.f) == MinimumRenderScale);
     assert(GameplayScale(3.f) == 2.f);
     assert(GameplayScale(std::numeric_limits<float>::quiet_NaN()) == 1.f);
+#endif
     assert(RetunedTV::UseDefaultResolution(false, false, 0.0));
     assert(RetunedTV::UseDefaultResolution(false, true, 1.0));
     assert(!RetunedTV::UseDefaultResolution(false, true, .5));
@@ -26,14 +39,20 @@ int main() {
     assert(!RetunedTV::UseDefaultResolution(true, true, 1.0));
 #if !defined(_WIN32)
     unsetenv("RETUNED_DEFAULT_RENDER_SCALE");
+#if defined(__ANDROID__)
+    assert(DefaultGameplayScale() == 1.5f);
+    setenv("RETUNED_DEFAULT_RENDER_SCALE", "1.53", 1);
+    assert(std::abs(DefaultGameplayScale() - 1.55f) < .0001f);
+#else
     assert(DefaultGameplayScale() == 1.f);
     for (const auto height : {720U, 1080U, 2160U}) {
         const auto value = std::to_string(GameplayScaleForHeight(720, height));
         setenv("RETUNED_DEFAULT_RENDER_SCALE", value.c_str(), 1);
         assert(GameplayResolution(height * 16 / 9, height, DefaultGameplayScale()).Height == 720);
     }
+#endif
     setenv("RETUNED_DEFAULT_RENDER_SCALE", "invalid", 1);
-    assert(DefaultGameplayScale() == 1.f);
+    assert(DefaultGameplayScale() == DefaultRenderScale);
     unsetenv("RETUNED_DEFAULT_RENDER_SCALE");
 #endif
 }

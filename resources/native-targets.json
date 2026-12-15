@@ -8,7 +8,7 @@
   "distribution": {
     "translated_game_code": "generated locally from the user's ROM; never uploaded",
     "game_assets": "extracted locally from the user's ROM; never uploaded",
-    "restricted_modules": "iMMERSE and DLSS disabled",
+    "restricted_modules": "separately licensed and vendor-specific modules disabled",
     "release_status": "prototype; no release approved"
   }
 }

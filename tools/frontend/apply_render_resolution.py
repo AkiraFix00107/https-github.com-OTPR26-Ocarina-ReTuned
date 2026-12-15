@@ -1,4 +1,4 @@
-"""Expose pixel-based gameplay resolutions, including 720p on a 4K display."""
+"""Expose the platform's internal gameplay-resolution controls."""
 from pathlib import Path
 from apply_native_port import edit
 
@@ -18,14 +18,27 @@ def apply(engine):
 
     policy = include / 'render_resolution_policy.h'
     add_header(policy)
-    edit(policy, 'std::clamp(settings.InternalResolutionScale, 0.5F, 2.0F)',
-         'RetunedFrontend::GameplayScale(settings.InternalResolutionScale)')
-    edit(policy, "// of the output per axis. The user's own render scale stays within 0.5-2.",
-         "// of the output per axis. Manual scaling also permits 720p on a 4K display.")
+    def replace_scale(path, before, after, android_profile):
+        text = path.read_text()
+        if after in text:
+            return
+        if text.count(before) == 1:
+            edit(path, before, after)
+        elif text.count(android_profile) == 1:
+            return
+        else:
+            raise ValueError('Render-scale policy context changed: ' + str(path))
+
+    replace_scale(policy,
+                  'std::clamp(settings.InternalResolutionScale, 0.5F, 2.0F)',
+                  'RetunedFrontend::GameplayScale(settings.InternalResolutionScale)',
+                  'std::clamp(settings.InternalResolutionScale, 1.5F, 5.0F)')
     validation = graphics / 'graphics_settings.cpp'
     add_header(validation)
-    edit(validation, 'std::clamp(value.InternalResolutionScale, 0.5F, 2.0F)',
-         'RetunedFrontend::GameplayScale(value.InternalResolutionScale)')
+    replace_scale(validation,
+                  'std::clamp(value.InternalResolutionScale, 0.5F, 2.0F)',
+                  'RetunedFrontend::GameplayScale(value.InternalResolutionScale)',
+                  'std::clamp(std::round(value.InternalResolutionScale * 20.0F) / 20.0F,')
     runtime = graphics / 'graphics_settings_runtime.cpp'
     add_header(runtime)
     edit(runtime, 'parsed >= 0.5F', 'parsed >= RetunedFrontend::MinimumRenderScale')
