@@ -21,6 +21,7 @@ class AndroidDocumentsTests(unittest.TestCase):
         retunedTextures=new TextureFolder(this);
     }
     void onActivityResult(int request,int result,Intent data){
+        if(request==GraphicsDriver.PICK_REQUEST)return;
         if(request==TextureFolder.REQUEST)return;
     }
 }''')
@@ -29,6 +30,7 @@ class AndroidDocumentsTests(unittest.TestCase):
             patch.install_randomizer_documents(activity)
             self.assertEqual(first, activity.read_text())
             self.assertEqual(first.count('new RandomizerDocuments(this)'), 1)
+            self.assertEqual(first.count('retunedRuns.result(request,result,data)'), 1)
             self.assertLess(first.index('retunedRuns.result'), first.index('request==TextureFolder.REQUEST'))
             self.assertTrue(activity.with_name('RandomizerDocuments.java').is_file())
 

@@ -70,6 +70,8 @@ jobs:
           ./settings-categories-test
           c++ -std=c++20 tests/render_resolution.cpp -o render-resolution-test
           ./render-resolution-test
+          c++ -std=c++20 -D__ANDROID__ tests/render_resolution.cpp -o render-resolution-android-test
+          ./render-resolution-android-test
           c++ -std=c++20 tests/texture_memory.cpp -o texture-memory-test
           ./texture-memory-test
           c++ -std=c++20 tests/output_gain.cpp -o output-gain-test
@@ -90,7 +92,6 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_FLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=." \
             -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=." \
-            -DTHREE_DS_RECOMP_ENABLE_IMMERSE=OFF \
             -DTHREE_DS_RECOMP_ENABLE_NRI_UPSCALER_SDKS=OFF \
             -DTHREE_DS_RECOMP_ENABLE_DLSS_MODULE=OFF
       - name: Check remote and controller menu navigation

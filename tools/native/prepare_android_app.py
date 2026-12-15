@@ -25,10 +25,12 @@ def install_randomizer_documents(activity):
     public boolean retunedImportRun(int slot){return retunedRuns!=null&&retunedRuns.chooseImport(slot);}
     public boolean retunedExportRun(int slot,byte[] bytes){return retunedRuns!=null&&retunedRuns.chooseExport(slot,bytes);}
     public String retunedTakeRunDocument(){return retunedRuns==null?"":retunedRuns.takeResult();}''')
-    replace(activity,'    private RandomizerDocuments retunedRuns;',
-            '    private RandomizerDocuments retunedRuns;\n    public boolean retunedLaunchRun(String arguments,int slot,boolean newGame){return RandomizerSession.queue(this,arguments,slot,newGame);}')
-    replace(activity, '    private RandomizerDocuments retunedRuns;',
-            '''    private RandomizerDocuments retunedRuns;
+    if 'public boolean retunedLaunchRun(' not in activity.read_text():
+        replace(activity,'    private RandomizerDocuments retunedRuns;',
+                '    private RandomizerDocuments retunedRuns;\n    public boolean retunedLaunchRun(String arguments,int slot,boolean newGame){return RandomizerSession.queue(this,arguments,slot,newGame);}')
+    if 'public boolean retunedPrepareRandomizer(String id)' not in activity.read_text():
+        replace(activity, '    private RandomizerDocuments retunedRuns;',
+                '''    private RandomizerDocuments retunedRuns;
     public boolean retunedPrepareRandomizer(String id) {
         if (RomPreparationService.randomizerJob(this, id) == null) return false;
         startForegroundService(new android.content.Intent(this, RomPreparationService.class)
@@ -37,8 +39,10 @@ def install_randomizer_documents(activity):
     }''')
     replace(activity,'        retunedTextures=new TextureFolder(this);',
             '        retunedTextures=new TextureFolder(this);\n        retunedRuns=new RandomizerDocuments(this);')
-    replace(activity,'        if(request==TextureFolder.REQUEST',
-            '        if(retunedRuns!=null&&retunedRuns.result(request,result,data))return;\n        if(request==TextureFolder.REQUEST')
+    result_handler='        if(retunedRuns!=null&&retunedRuns.result(request,result,data))return;'
+    if result_handler not in activity.read_text():
+        replace(activity,'        if(request==TextureFolder.REQUEST',
+                result_handler+'\n        if(request==TextureFolder.REQUEST')
 
 
 def add_randomizer_tools(assets, recipe=None):
@@ -333,15 +337,17 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             '        StartupDiagnostics.stage(this, "SDL activity created");\n        GameSession.attach(this);')
     text=text.replace('new android.content.Intent(this,PlayerModelsActivity.class).putExtra("choose-pak",true)',
         'new android.content.Intent(this,PlayerModelsActivity.class)')
-    text = re.sub(r'    public void retunedOpenGraphicsDriver\(\)\{[^\n]*\}\n', '', text)
+    open_driver = '    public void retunedOpenGraphicsDriver(){runOnUiThread(()->GraphicsDriver.choose(this));}'
+    if open_driver not in text:
+        text = re.sub(r'    public void retunedOpenGraphicsDriver\(\)\{[^\n]*\}\n', '', text)
     if 'String retunedGraphicsDriverStatus()' not in text:
         text=text.replace('    @Override public void loadLibraries() {',
             '    public String retunedGraphicsDriverStatus(){return GraphicsDriver.status(this);}\n'
             '    public void retunedUseSystemDriver(){runOnUiThread(()->GraphicsDriver.useSystem(this));}\n'
             '    @Override public void loadLibraries() {')
-    text=text.replace('    @Override public void loadLibraries() {',
-        '    public void retunedOpenGraphicsDriver(){runOnUiThread(()->GraphicsDriver.choose(this));}\n'
-        '    @Override public void loadLibraries() {')
+    if open_driver not in text:
+        text=text.replace('    @Override public void loadLibraries() {',
+            open_driver+'\n    @Override public void loadLibraries() {')
     if 'request==GraphicsDriver.PICK_REQUEST' not in text:
         text=text.replace('        if(request==TextureFolder.REQUEST',
             '        if(request==GraphicsDriver.PICK_REQUEST){GraphicsDriver.result(data);return;}\n        if(request==TextureFolder.REQUEST')
