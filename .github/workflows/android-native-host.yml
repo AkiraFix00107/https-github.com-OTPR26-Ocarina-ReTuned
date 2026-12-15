@@ -50,6 +50,13 @@ jobs:
           PYTHONPATH=tools/native:tools/reframed:tools/frontend python -c 'from pathlib import Path; from apply_mobile_frontend import apply; apply(Path("engine"))'
           python tools/randomizer/fetch_source.py build/randomizer-source
           python tools/randomizer/apply_android_launcher.py engine --source build/randomizer-source
+      - name: Check Android Vulkan 1.1 adapter policy
+        run: |
+          c++ -std=c++20 -D__ANDROID__ -I engine/runtime/three_ds_recomp/include \
+            tests/android_vulkan_adapter_policy.cpp \
+            engine/runtime/three_ds_recomp/src/fast/oot3d/vulkan_adapter_policy.cpp \
+            -o android-vulkan-adapter-policy-test
+          ./android-vulkan-adapter-policy-test
       - name: Check packed integer vertex inputs
         run: |
           c++ -std=c++20 -I engine/runtime/three_ds_recomp/include tests/pica_vertex_packing.cpp engine/runtime/three_ds_recomp/src/fast/oot3d/pica_nri_vertex_input.cpp -o vertex-packing-test
