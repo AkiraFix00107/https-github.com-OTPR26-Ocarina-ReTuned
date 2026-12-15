@@ -25,7 +25,8 @@ class AndroidStartupStagingTests(unittest.TestCase):
                     native + 'oot3d_native_a32_window_setup.cpp': (
                         'void NativeA32WindowSession::Setup() {\n'
                         '  manifest = Oot3dNativeGame::LoadNativeA32ProcessImageManifest(\n'
-                        '  {\n    const auto fontPath =\n'
+                        '  if (!launch.TopScreenTextureOverridePackPath.empty()) {\n'
+                        '    const auto fontPath =\n'
                         '  auto &process = processStorage.emplace(\n'
                         '  if (!Oot3dNativeGame::MountNativeA32ProcessImage(\n'
                         '          process, *manifest, std::filesystem::path{}, &error)) {\n'
@@ -59,3 +60,8 @@ class AndroidStartupStagingTests(unittest.TestCase):
                 self.assertNotIn('RetunedStartupStage(8);', lifecycle)
                 self.assertEqual(lifecycle.count('CreateInstance();'), 1)
                 self.assertEqual(before[native + 'oot3d_native_game.cpp'].count('RetunedStartupException(ex.what());'), 1)
+                setup = before[native + 'oot3d_native_a32_window_setup.cpp']
+                self.assertEqual(setup.count('RetunedStartupStage(4);'), 1)
+                self.assertIn('if (!launch.TopScreenTextureOverridePackPath.empty()) {\n'
+                              '    RetunedStartupStage(4);\n'
+                              '    const auto fontPath =', setup)

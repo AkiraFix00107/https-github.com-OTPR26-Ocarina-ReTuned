@@ -37,7 +37,8 @@ def apply(engine):
          'void NativeA32WindowSession::Setup() {\n  RetunedStartupStage(2);')
     mark(setup, '  manifest = Oot3dNativeGame::LoadNativeA32ProcessImageManifest(',
          '  RetunedStartupStage(3);\n  manifest = Oot3dNativeGame::LoadNativeA32ProcessImageManifest(')
-    mark(setup, '  {\n    const auto fontPath =', '  RetunedStartupStage(4);\n  {\n    const auto fontPath =')
+    mark(setup, '    const auto fontPath =',
+         '    RetunedStartupStage(4);\n    const auto fontPath =')
     mark(setup, '  auto &process = processStorage.emplace(',
          '  RetunedStartupStage(5);\n  auto &process = processStorage.emplace(')
     mount = ('  if (!Oot3dNativeGame::MountNativeA32ProcessImage(\n'
