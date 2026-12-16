@@ -41,7 +41,7 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
  ImGui::PushFont(ImGui::GetFont());
  ImGui::SetNextWindowPos(viewport->WorkPos);ImGui::SetNextWindowSize(viewport->WorkSize);
  constexpr auto flags=ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse;
- if(ImGui::Begin("Ocarina ReTuned / Startup",nullptr,flags)) {
+ if(ImGui::Begin("Ocarina ReTuned: Edicion Gama Baja / Startup",nullptr,flags)) {
   const float f=ImGui::GetFontSize(),w=ImGui::GetWindowWidth(),h=ImGui::GetWindowHeight();
   const float scale=startupScale;
 #if defined(__APPLE__) && TARGET_OS_IOS && !TARGET_OS_TV
@@ -66,10 +66,10 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
 #endif
   if(InterfaceDisplayFont)ImGui::PushFont(InterfaceDisplayFont);
   constexpr float maximumTitleScale=headingScale*StartupButtonSize/StartupBodySize;
-  const float titleScale=std::min(maximumTitleScale,(w-margin*2)/ImGui::CalcTextSize("Ocarina ReTuned").x);
+  const float titleScale=std::min(maximumTitleScale,(w-margin*2)/ImGui::CalcTextSize("Ocarina ReTuned: Edicion Gama Baja").x);
   ImGui::SetWindowFontScale(titleScale);
-  ImGui::SetCursorPos({w-margin-ImGui::CalcTextSize("Ocarina ReTuned").x,inset+30.f*scale});
-  ImGui::TextUnformatted("Ocarina ReTuned");
+  ImGui::SetCursorPos({w-margin-ImGui::CalcTextSize("Ocarina ReTuned: Edicion Gama Baja").x,inset+30.f*scale});
+  ImGui::TextUnformatted("Ocarina ReTuned: Edicion Gama Baja");
   ImGui::SetWindowFontScale(1.f);
   if(InterfaceDisplayFont)ImGui::PopFont();
   const char* subtitle="Ocarina of Time 3D";

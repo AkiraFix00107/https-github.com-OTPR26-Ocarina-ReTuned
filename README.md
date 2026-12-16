@@ -1,143 +1,184 @@
-# Ocarina ReTuned
+# Ocarina ReTuned: Edición Gama Baja (Vulkan 1.1 / Mali)
 
-A native, single-screen Recomp of OOT3D for Windows, Mac, Linux, Android, iOS, Apple TV, and experimental Nintendo Switch. Ocarina ReTuned is a substantially modified fork of TriAevum, integrating Ocarina ReFramed gameplay with its own interface, ROM-preparation flow, and platform support.
+## Aviso de fork y créditos originales
 
+Este repositorio es un **fork derivado de [OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned)**. Todo el crédito por el proyecto original, su diseño, su integración y su equipo corresponde a **OTPR26**, a [coccofresco/TriAevum](https://github.com/coccofresco/TriAevum) y a los colaboradores que mantienen ReFramed, los recursos derivados y los componentes asociados.
 
-**Preview 0.6.5 is available.** Expect rough edges and share feedback.
+El propósito de esta edición no es competir con el proyecto original ni reemplazarlo. Si tu dispositivo cumple los requisitos oficiales, **se recomienda descargar y usar la versión oficial desde [OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned)**. Las compilaciones oficiales reciben soporte y pruebas mucho más amplias. Esta edición existe únicamente para explorar compatibilidad técnica en hardware limitado.
 
-[Download the Preview](https://github.com/OTPR26/Ocarina-ReTuned/releases/tag/v0.6.5) · [Report an issue](https://github.com/OTPR26/Ocarina-ReTuned/issues)
+**Naturaleza experimental y uso de Inteligencia Artificial:** este fork nació como un experimento técnico desarrollado con asistencia de herramientas de Inteligencia Artificial, incluidos agentes de código, para adaptar el motor a dispositivos con recursos reducidos. Debe considerarse una versión experimental, destinada a pruebas en equipos de gama baja, especialmente dispositivos ARM Mali que ofrecen Vulkan 1.1 y no cumplen los requisitos del port original. El resultado depende de la GPU, los controladores, la memoria disponible y cada revisión de Android.
 
-## Features
+> Esta edición no distribuye ROMs, archivos extraídos de juego, guardados, módulos preparados ni credenciales. Debes aportar una copia legalmente obtenida de una ROM USA o europea compatible.
 
-- Single-screen gameplay with the Ocarina ReFramed HUD, menus, and camera controls.
-- **Optional dual-screen support:** Android dual-screen devices and experimental iPhone Duo support, with an optional bottom equipment panel.
-- **Manual jump:** choose X or ZR as a dedicated jump button.
-- **PAK Loader for custom player models:** import child and adult models on Android and desktop, or include them during preparation for iOS, Apple TV, and Switch. Browse [models on ModLoader64](https://modloader64.com/models.html) and follow the [setup guide](documentation/Player-models.md). Choose compatible Ocarina of Time player models.
-- A shared startup screen and settings menus, with controller navigation and Apple TV remote support.
-- Adjustable internal resolution and frame-rate interpolation, including 60 FPS.
-- Bundled HD dialogue fonts with Regular and Bold styles.
-- Custom texture-pack support, with memory budgets suited to each device and folder selection on Windows, Mac, and Linux.
-- Cached preparation updates, with automatic upgrade checks, progress, and time estimates.
-- **Customizable touch controls on Android and iOS:** move buttons and sticks, save your layout, and toggle the minimap by touch. Controller bindings are configurable too.
-- iCloud save-sync support in separately configured Apple builds. Sync is off in the downloadable Preview packages.
+**Estado de la licencia:** el código de esta edición se distribuye bajo **GNU General Public License v3.0 (GPL-3.0)**. El archivo [LICENSE](LICENSE) contiene el texto íntegro de la licencia. Los componentes incluidos, incluidos los recursos derivados de terceros, conservan sus propias licencias y avisos; la licencia GPL no concede derechos sobre contenido del juego.
 
-## How ReTuned differs from TriAevum
+## Qué es esta edición
 
-TriAevum provides the runtime and translation foundation. ReTuned builds on it with ReFramed gameplay, player-model imports, optional dual-screen layouts, manual jump, customizable touch controls, and its own startup, settings, and preparation flow.
+Es una recompilación nativa de una sola pantalla de Ocarina of Time 3D para Windows, macOS, Linux, Android, iOS, Apple TV y Nintendo Switch experimental. Conserva la base de ejecución y traducción de TriAevum y añade la integración de Ocarina ReFramed, una interfaz propia, preparación local de ROM y soporte por plataforma.
 
-Key additions and changes:
+Las principales características de esta rama son:
 
-- **Ocarina ReFramed HUD and controls:** ReTuned extends the TriAevum runtime with ReFramed's gameplay patches and matching UI resources, integrating its single-screen HUD, inventory/pause menus, and camera controls. These changes run in-game alongside the ReTuned startup and settings interface.
-- **Dual-screen presentation:** optional Android dual-screen layouts retain the ReFramed HUD on the gameplay screen and restore touch menus on the second screen. An optional bottom panel adds quick equipment controls and a Shard of Agony indicator. iPhone Duo support is experimental and has not been verified on physical hardware.
-- **Manual jump and item remapping:** map jumping to ZR or X. Choosing X moves its equipped item to ZR, with matching HUD and touch-control changes.
-- **Customizable touch layouts:** Android and iOS users can reposition buttons and sticks, save their layouts, hide or restore the overlay, and toggle the minimap without physical shoulder buttons.
-- **PAK Loader:** use compatible custom child and adult player models and their textures. Android and desktop provide an in-app importer; iOS, Apple TV, and Switch include models during game preparation.
-- **Replacement dialogue fonts:** ReTuned Dialogue provides our adapted Regular and Bold font set, based on Liberation Sans under the SIL Open Font License. It replaces reliance on the previous external HD font pack; its source attribution and license are included.
-- **Locally generated shaders:** the upstream embedded title-specific GLSL tables and precompiled SPIR-V pack were removed. The generic shader decompiler instead processes data from the user's game locally.
+- Renderer TriAevum adaptado para Vulkan 1.1 y SPIR-V 1.3 en Android.
+- Compatibilidad más conservadora con GPUs ARM Mali y otros dispositivos sin extensiones modernas.
+- Rutas de sincronización compatibles y probe de controladores diseñado para evitar fallos prematuros.
+- Menor carga gráfica inicial para hardware modesto.
+- Resolución 3D ajustable sin cambiar el HUD ni la interfaz.
+- Preparador de ROM optimizado, con Capstone integrado y caché de preparación.
+- Interfaz táctil configurable, salto manual y soporte opcional de pantallas duales.
+- Importación PAK de modelos de jugador compatibles en Android y escritorio.
+- Fuentes de diálogo HD ReTuned basadas en Liberation Sans.
+- Soporte de paquetes de texturas según el presupuesto de memoria de cada plataforma.
 
-Retained runtime components and the included ReFramed/Project Restoration-derived UI resources keep their original licenses and attribution notices.
+## Mejoras técnicas profundas frente al proyecto original
 
-## Mejoras y Diferencias de esta Edición (Compatibilidad y Rendimiento en Android)
+### Vulkan 1.1 y compatibilidad Mali
 
-Esta edición parte del runtime y la base de traducción de TriAevum, y los adapta a Ocarina ReTuned. Frente a la versión original, el port Android ajusta la compatibilidad gráfica y los valores iniciales para reducir la carga en dispositivos con recursos limitados:
+La versión original requiere las rutas gráficas modernas previstas por sus dependencias. Esta rama aplica ajustes específicos de Android a TriAevum y a NRI para permitir su funcionamiento nativo con Vulkan 1.1/SPIR-V 1.3, sin exigir al usuario instalar controladores externos ni módulos NRI adicionales.
 
-- **Compatibilidad con más dispositivos Android:** el renderer y la generación de shaders NRI se ajustan a Vulkan 1.1/SPIR-V 1.3. Se usan rutas de sincronización compatibles cuando el dispositivo no ofrece extensiones más recientes.
-- **Sin el módulo MXAO/iMMERSE:** ese módulo no se incluye en el port Android; se conserva el runtime GPL y no se redistribuye código del módulo separado.
-- **Menor carga gráfica inicial:** la hierba procedural, la oclusión ambiental y otros efectos costosos, incluidos reflejos e iluminación global, comienzan desactivados. Se pueden activar o ajustar los efectos disponibles desde la configuración gráfica.
-- **Resolución 3D ajustable:** Android ofrece un deslizador de escala de 1.50x a 5.00x en incrementos de 0.05x. El valor inferior equivale a 360p sobre la base de 240p; afecta a la escena 3D, mientras que el HUD y la interfaz conservan la resolución de salida. Reducir esta escala puede ayudar a bajar el trabajo de renderizado en equipos modestos.
-- **HUD y controles ReFramed:** HUD de una sola pantalla, menús de inventario/pausa, controles de cámara y salto manual con reasignación de objetos.
-- **Funciones de ReTuned:** diseños táctiles configurables, compatibilidad opcional con pantallas duales, importación de modelos PAK, menús de inicio y ajustes propios, y fuentes de diálogo Regular/Bold.
-- **Shaders generados localmente:** los GLSL y SPIR-V específicos del título que venían integrados se sustituyen por la generación local a partir de los datos del juego del usuario.
+- **TriAevum:** se aplica una adaptación del port y un fallback gráfico conservador.
+- **NRI:** se aplica soporte Vulkan 1.1 y una corrección de tiempo de vida para evitar destrucción incorrecta de objetos.
+- **GPU Mali:** se mejora la detección y preparación de controladores ARM Mali. Las funciones que no estén disponibles se omiten o se sustituyen por rutas compatibles.
+- **Probe de controladores:** el tiempo máximo de espera se amplió a **30 segundos** para dar a dispositivos lentos tiempo suficiente para inicializar, consultar y seleccionar el backend.
+- **Sin dependencias externas para Vulkan:** el objetivo es que el APK funcione con el controlador Vulkan ya disponible en el dispositivo, cuando la API y las capacidades sean suficientes.
 
-La adaptación de Android y los ajustes descritos para compatibilidad y rendimiento se realizaron con ayuda de herramientas de inteligencia artificial. Son medidas orientadas a reducir requisitos y carga gráfica, no una garantía de una tasa de cuadros concreta: el resultado depende del dispositivo, sus controladores y la configuración elegida.
+Esta compatibilidad no garantiza la ausencia de artefactos, cierres o caídas de rendimiento. Vulkan 1.1 es el mínimo tecnológico de la adaptación, no una garantía de 60 FPS.
 
-Los componentes, recursos y trabajos derivados mantienen sus avisos, licencias y créditos originales; consulta las secciones de créditos y licencias y los avisos incluidos con cada componente. No se distribuyen ROMs ni datos de juego.
+### Eliminación de módulos gráficos pesados
 
-## What you need
+En el port Android se eliminan o deshabilitan los componentes separadamente distribuidos:
 
-Supply your own legally obtained, supported **decrypted USA or European ROM** in `.3ds` or `.cci` format. The European ROM includes English, German, French, Spanish, and Italian. Japanese, Korean, and Taiwanese ROMs are planned for a later update; unsupported revisions are rejected during verification.
+- El módulo **MXAO/iMMERSE** no se incluye ni se carga.
+- El cargador DLSS y sus rutas de integración no se distribuyen como parte del APK.
+- Se usan valores seguros y rutas alternativas para evitar que una GPU sin soporte intercepte efectos que no puede ejecutar.
 
-The downloads do not include a ROM, a prepared game module, or saves. First-run preparation uses your ROM locally and can take a while. Optional texture packs are supplied separately.
+Los archivos y rutas de módulo pueden seguir documentados en código multiplataforma, pero no forman parte de esta distribución Android.
 
-## Downloads and installation
+### Costes gráficos iniciales reducidos
 
-Choose the download for your platform from the [Preview release](https://github.com/OTPR26/Ocarina-ReTuned/releases/tag/v0.6.5). Installation instructions and SHA-256 checksums are included on the release page.
+La hierba procedural, la oclusión ambiental y otros efectos costosos —como reflejos, iluminación global y técnicas similares— comienzan desactivados o con ajustes conservadores. El usuario puede activar solo los efectos que su GPU pueda soportar.
 
-Allow the game-preparation update to finish before playing.
+### Resolución interna continua
 
-Update existing game preparation for the file-selection fix. Android applies preparation updates automatically; on desktop, use **Settings → General → Update game preparation** if needed. For iOS, tvOS, and Switch, prepare a new app with the current toolkit and retain your existing saves. Retained desktop runtimes may still display 0.5.6 in their startup footer.
+Android incorpora un deslizador continuo de resolución interna entre **1.50x y 5.00x**, en incrementos de **0.05x**.
 
-For iOS and Apple TV, use the unsigned packages included in the latest Preview. **Preparing these apps requires a Mac with Xcode. Windows and Linux cannot currently prepare the Apple apps.**
+- 1.50x equivale aproximadamente a 360p sobre la base de 240p.
+- 5.00x equivale aproximadamente a 1200p sobre esa misma base.
+- La escala modifica la escena 3D y el trabajo de renderizado.
+- El HUD, los menús y la interfaz conservan la resolución de salida nativa para mantener los controles legibles.
 
-| Platform | Download | Requirements and setup |
+Reducir la escala puede aumentar la estabilidad y los FPS en dispositivos modestos a cambio de menor nitidez.
+
+### Preparación de ROM optimizada
+
+El preparador de ROM se amplió e optimizó para el APK:
+
+- Se incluye o puede inyectarse **Capstone** para el análisis de código binario ARM.
+- El APK puede usar una versión nativa preparada en el proceso de compilación.
+- La instalación conserva cachés y realiza actualizaciones incrementales cuando corresponda.
+- El flujo muestra progreso, tiempo estimado y operaciones locales sin enviar la ROM a servidores.
+
+El preparador puede tardar varios minutos en teléfonos antiguos, pero no necesita un ordenador externo.
+
+## Comparativa breve
+
+| Aspecto | Proyecto oficial OTPR26/Ocarina-ReTuned | Esta edición Gama Baja |
 | --- | --- | --- |
-| Windows x64 | `Ocarina-ReTuned-0.6.7-Windows-x64.zip` | Extract and run `OcarinaReTuned.exe`. Compiler and preparation tools are included: select your ROM and wait for preparation to finish. |
-| Mac | `Ocarina-ReTuned-0.6.6-Mac.zip` | Apple silicon, macOS 15 or later. Extract `Ocarina ReTuned.app`. ROM preparation requires Apple C++ command-line tools. CMake and Ninja are included. The app is ad-hoc signed and is not notarized. |
-| Linux x86_64 | `Ocarina-ReTuned-0.6.5-Linux-x86_64.tar.gz` | Extract and run `Ocarina-ReTuned.sh`. Requires glibc 2.38 or later, system graphics drivers, and a C++20 compiler with system headers. CMake and Ninja are included. Audio uses your desktop audio session. |
-| Android ARM64 | `Ocarina-ReTuned-0.6.5-Android-arm64.apk` | Install the APK and select your ROM. Preparation runs entirely on the device; no desktop companion is needed. |
-| iOS | `Ocarina-ReTuned-0.6.5-iOS-Unsigned.ipa` | Unsigned; requires ROM preparation on a Mac with Xcode, then signing and installation. See below. |
-| tvOS | `Ocarina-ReTuned-0.6.5-tvOS-Unsigned.ipa` | Unsigned; requires ROM preparation on a Mac with Xcode, then signing and installation. See below. |
-| Windows ARM64 | `Ocarina-ReTuned-0.6.7-Windows-ARM64.zip` | Experimental; Windows on ARM with a Vulkan driver. Preparation tools are included. Native ARM64 gameplay is unverified. |
-| Linux ARM64 | `Ocarina-ReTuned-0.6.5-Linux-ARM64.tar.gz` | Experimental; Ubuntu 24.04 / glibc 2.39 or newer, Vulkan drivers and a C++20 compiler with system headers. CMake and Ninja are included. ROM preparation passed in an ARM64 VM; physical GPU gameplay is unverified. |
-| Switch | `Ocarina-ReTuned-0.6.5-Switch-Experimental.zip` | Experimental; desktop ROM preparation required. Tested in emulation only. See the [Switch setup guide](documentation/Switch-setup.md). Use the mobile version of optional texture packs. |
+| Público objetivo | Dispositivos compatibles con el port oficial | Dispositivos de gama baja y Mali Vulkan 1.1 |
+| Vulkan Android | Requisitos gráficos modernos originales | Adaptación nativa a Vulkan 1.1/SPIR-V 1.3 |
+| Controladores externos | Según la configuración original | Sin requisito de cargador externo |
+| MXAO/iMMERSE | Conservados según el proyecto/compilación aplicable | Eliminados o no cargados en Android |
+| DLSS | Conservado según plataforma y disponibilidad | Cargador separado desactivado/no distribuido en Android |
+| Hierba y efectos pesados | Según los valores originales | Desactivados por defecto en perfiles Android conservadores |
+| Resolución 3D | Escala definida por el proyecto original | 1.50x–5.00x, paso continuo de 0.05x |
+| HUD | Escala definida por el port original | Resolución nativa del HUD e interfaz |
+| Probe de controlador | Timeout original | 30 segundos en esta adaptación |
+| Preparación Android | Flujo original | Caché, actualización y Capstone optimizado |
+| Finalidad | Producto general oficial | Experimento técnico de compatibilidad |
 
-### iOS and Apple TV
+## Diferencias funcionales heredadas
 
-The unsigned Apple downloads require **a Mac with Xcode, your supported ROM, and your own compatible signing identity and provisioning profile**. Signing the downloaded IPA alone is not enough; the game must be prepared first.
+- HUD y controles de Ocarina ReFramed en una sola pantalla.
+- Diseños táctiles Android/iOS ajustables y minimapa por toque.
+- Doble pantalla opcional en Android y soporte experimental de iPhone Duo.
+- Salto manual asignable a X o ZR.
+- Cargador PAK para modelos compatibles de niño y adulto.
+- Menús propios de inicio, ajustes y preparación.
+- Fuentes de diálogo Regular/Bold y soporte de paquetes de texturas.
 
-The Mac app includes the preparation toolkit. Unpack the unsigned IPA and use `prepare_apple_app.py` from:
+## Qué necesitas
 
-```text
-Ocarina ReTuned.app/Contents/Resources/setup/project/tools/native/
-```
+Debes aportar una ROM europea o estadounidense compatible, **desencriptada** y obtenida legalmente, en formato `.3ds` o `.cci`.
 
-Run the script with `--help` for its required inputs. The Mac app supplies the preparation kit, host, and controller database. Prepare, sign, and install the resulting app locally. The prepared IPA contains your game data and must not be redistributed.
+- Las ROM europeas incluyen inglés, alemán, francés, español e italiano.
+- Las ROM japonesas, coreanas y taiwanesas no están garantizadas por esta edición.
+- La preparación rechaza revisiones incompatibles.
+- Los paquetes no incluyen ROM, módulo preparado ni guardados.
+- El procesamiento es local y puede tardar bastante.
 
-See the [Apple setup guide](documentation/Apple-setup.md) for the full command and startup troubleshooting.
+## Descargas e instalación
 
-**iCloud sync is off in these downloads.** Enabling it requires a source build configured for a compatible iCloud container and provisioning profile; signing alone does not enable sync.
+Usa primero la versión oficial para hardware compatible:
 
-## Fonts, textures, and controls
+- [Proyecto oficial OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned)
+- [Releases oficiales](https://github.com/OTPR26/Ocarina-ReTuned/releases)
+- [Informar de un problema original](https://github.com/OTPR26/Ocarina-ReTuned/issues)
 
-Choose **Settings > HUD > Dialogue font** to switch between Regular and Bold. Restart the app to apply the change.
+Los paquetes publicados en este fork deben conservar nombres distintivos y una marca claramente identificable. No reutilices archivos o enlaces del repositorio oficial como si fueran compilaciones de esta edición.
 
-HD dialogue fonts are included. They do not replace world textures or every image-based title and label in the game. Higher-resolution world textures require a separate texture pack.
+| Plataforma | Consideraciones |
+| --- | --- |
+| Android ARM64 | Instala el APK, selecciona tu ROM y espera a la preparación. No necesita compañero de escritorio. |
+| Windows x64 | Ejecuta el archivo exportado tras extraer el paquete. Incluye herramientas de preparación. |
+| macOS | Extracción y preparación mediante Apple C++; la firma puede ser ad-hoc y no notarizada. |
+| Linux x86_64 | Requiere un sistema compatible con glibc 2.38 o posterior y C++20. |
+| iOS/tvOS | Paquetes sin firmar; requieren preparación y firma con un Mac y Xcode. |
+| Windows/Linux ARM64 | Experimental. No se garantiza ejecución física ni rendimiento. |
+| Nintendo Switch | Experimental y orientado a emulación o pruebas específicas. |
 
-Startup and settings support controller navigation. On Apple TV, Back on the remote or B on a controller returns from a settings page to the category list. On desktop, the mouse remains free by default; explicit keyboard-and-mouse capture is available.
+Antes de jugar, permite que termine la preparación. Conserva una copia separada de tus guardados y usa siempre el mismo canal de firma para actualizaciones Android.
 
-## Preview limitations
+### iOS y Apple TV
 
-- High resolutions, interpolated frame rates, and large texture packs depend on your hardware. Texture-memory limits can leave some textures at their original resolution, especially on Apple TV.
-- First preparation can take a long time, particularly on slower devices.
-- Font-style changes require an app restart.
-- Mac preparation requires Apple C++ command-line tools; Linux requires a compatible C++20 compiler and system headers. CMake and Ninja are included in both packages.
-- Apple installation currently requires the Mac preparation and signing steps above.
+Los paquetes Apple sin firmar requieren:
 
-Android save import, export, and custom sync-folder setup are described in [Android saves](documentation/Android-saves.md).
+1. Un Mac con Xcode.
+2. Tu ROM compatible obtenida legalmente.
+3. Una identidad de firma y un perfil de aprovisionamiento propios.
 
-Player-model PAK imports and platform-specific setup are described in [Player models](documentation/Player-models.md). Android and desktop use Settings → Models before gameplay; iOS, tvOS, and Switch include models during desktop preparation.
+Instalar una IPA no es suficiente: primero debe prepararse el juego. El proceso no está disponible en Windows ni Linux.
 
-Keep a separate backup of saves before installing a Preview or changing signing channels. For Android updates, stay with the same APK signing channel.
+La sincronización iCloud está desactivada en los paquetes de descarga. Activarla requiere configuración y firma específicas.
 
-## What's next
+## Limitaciones actuales
 
-- R/ZR item selection: use R to open an item-selection menu and ZR to use the selected item, building on the optional Remake HUD preset.
+- Resoluciones altas, interpolación y texturas grandes dependen del hardware.
+- La primera preparación puede ser larga.
+- Los cambios de fuente pueden requerir reiniciar.
+- macOS, Linux y Apple tienen requisitos adicionales de herramientas.
+- Android puede presentar cierres o artefactos con controladores Mali defectuosos.
+- El soporte Vulkan 1.1 no garantiza compatibilidad con todas las implementaciones.
+- Las funciones regionales pueden depender de una ROM europea y una preparación específica.
 
-- Expand the Cheats menu toward Ship of Harkinian parity, adding and testing more options.
-- Regional ROM support: Japan, Korea, and Taiwan, following European support in 0.5.8. See [regional support](documentation/Regional-support.md).
-- Portable player-model library: convert and export models on Mac, Windows, and Linux; import compatible packages into a Models library on iOS, tvOS, and other platforms; select child and adult models before starting gameplay. Include Original Link, compatibility checks, and a transfer flow for Apple TV. On-device raw PAK conversion on Apple platforms is a separate follow-up.
-- Continue investigating Android startup crashes using the new diagnostic reports: [#1](https://github.com/OTPR26/Ocarina-ReTuned/issues/1) and [#3](https://github.com/OTPR26/Ocarina-ReTuned/issues/3).
-- Improve experimental Mali compatibility: identify working custom-driver versions, investigate Android swapchain/buffer failures in #3 separately from the black gameplay output in [#26](https://github.com/OTPR26/Ocarina-ReTuned/issues/26), and add a small rendering diagnostic that does not require ROM preparation. Profile performance after rendering is reliable; validate changes with affected-device testers.
-- Further preparation-cache improvements for small game-code updates.
-- Prepare iOS and tvOS apps on Windows and Linux without requiring users to own a Mac. The planned approach uses bundled open-source compiler tools and a portable game-module interface, with all ROM processing kept local. This is under investigation and is not available in the current Preview.
+Las importaciones PAK y configuración por plataforma se describen en [Modelos de jugador](documentation/Player-models.md). Los guardados Android se explican en [Android-saves](documentation/Android-saves.md).
 
-## Feedback
+## Próximos pasos
 
-When [reporting an issue](https://github.com/OTPR26/Ocarina-ReTuned/issues), include your platform, device, Preview version, controller, graphics settings, and steps to reproduce it. Mention whether a texture pack is enabled. Do not attach ROMs, prepared game modules, signing credentials, or personal account information.
+- Validación física en dispositivos Mali reales y recopilación de diagnósticos.
+- Mejorar el diagnóstico de errores de swapchain y buffer sin preparar una ROM.
+- Comparar versiones de controladores Mali antes de ampliar compatibilidad.
+- Continuar la caché incremental de preparación.
+- Ampliar la selección regional y las opciones de rendimiento.
+- Preparar iOS/tvOS desde sistemas Windows/Linux sin depender de un Mac.
 
-## Development
+## Retroalimentación
 
-Python 3.11 or later is required for the Python tools and tests:
+Al [informar de un problema](https://github.com/OTPR26/Ocarina-ReTuned/issues), indica plataforma, dispositivo, versión, controlador, ajustes gráficos y pasos exactos para reproducirlo. Menciona si se usa un paquete de texturas.
+
+**No adjuntes ROMs, módulos preparados, claves de firma, credenciales ni información personal.**
+
+## Desarrollo y pruebas
+
+Se requiere Python 3.11 o posterior:
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -145,14 +186,16 @@ PYTHONPATH=src python3 -m retuned inspect-rom /path/to/game.3ds
 PYTHONPATH=src python3 -m retuned inspect-textures /path/to/textures
 ```
 
-[Source pins](resources/source-pins.json) and [native targets](resources/native-targets.json) record the project references and platform targets. ROMs, extracted game data, generated game modules, saves, and signing material stay local and are excluded from distribution.
+[Source pins](resources/source-pins.json) y [native targets](resources/native-targets.json) registran las referencias y plataformas objetivo. Las ROMs, datos extraídos, módulos generados, guardados y material de firma permanecen locales y quedan excluidos de la distribución.
 
-## Credits and licensing
+## Créditos y licencias
 
-- [TriAevum](https://github.com/coccofresco/TriAevum) — native runtime and translation foundation.
-- [Ocarina ReFramed](https://github.com/OTPR26/OOT3DHud) — single-screen gameplay integration and HUD resources, including Project Restoration-derived work.
-- [Majora ReMasked / DekUI](https://github.com/OTPR26/DekUI-Fork) — startup and settings reference.
+- [OTPR26](https://github.com/OTPR26) — creador y equipo del proyecto [Ocarina ReTuned](https://github.com/OTPR26/Ocarina-ReTuned).
+- [TriAevum de coccofresco](https://github.com/coccofresco/TriAevum) — runtime nativo y base de traducción.
+- [Ocarina ReFramed](https://github.com/OTPR26/OOT3DHud) — integración de juego y recursos HUD, incluido el trabajo derivado de Project Restoration.
+- [Majora ReMasked / DekUI](https://github.com/OTPR26/DekUI-Fork) — referencia de inicio y ajustes.
+- Colaboradores y probadores enumerados en los históricos, avisos y documentación del proyecto.
 
-ReTuned Dialogue is based on [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) under the [SIL Open Font License](resources/fonts/LICENSE.txt).
+ReTuned Dialogue deriva de [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) bajo la [SIL Open Font License](resources/fonts/LICENSE.txt).
 
-Bundled components retain their original license and attribution notices. The Preview includes the approved ReFramed UI and Game Over resources alongside the ReTuned Dialogue fonts. Source-code licenses do not grant rights to game content.
+Los componentes incluidos conservan sus licencias y avisos originales. Las licencias del código fuente no conceden derechos sobre el contenido del juego.

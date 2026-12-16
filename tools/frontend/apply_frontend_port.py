@@ -150,7 +150,7 @@ def apply(engine):
     apply_mobile(engine)
     bootstrap=engine/'tools/oot3d/native_game_runtime/oot3d_native_game_bootstrap.cpp'
     edit(bootstrap,'launch.Host.ApplicationName = "TriAevum \\xE2\\x80\\x94 Echoes of Time";',
-         'launch.Host.ApplicationName = "Ocarina ReTuned";')
+         'launch.Host.ApplicationName = "Ocarina ReTuned: Edicion Gama Baja (Vulkan 1.1 / Mali)";')
     import sys
     sys.path.insert(0,str(source.parents[1]/"tools/native/apple"))
     from apply_save_sync import apply as apply_save_sync

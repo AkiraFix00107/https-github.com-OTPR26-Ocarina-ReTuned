@@ -188,7 +188,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
     replace(gradle, '"triaevum_title_bootstrap", "triaevum_title_aot", "c++_shared"',
             '"triaevum_title_bootstrap", "c++_shared"')
     replace(root / 'app/src/main/AndroidManifest.xml',
-            'android:label="TriAevum — Echoes of Time"', 'android:label="Ocarina ReTuned"')
+            'android:label="TriAevum — Echoes of Time"', 'android:label="Ocarina ReTuned: Edicion Gama Baja"')
     activity = root / 'app/src/main/java/org/triaevum/android/TriAevumActivity.java'
     gameplay = activity.with_name('RetunedGameActivity.java')
     if gameplay.exists():
