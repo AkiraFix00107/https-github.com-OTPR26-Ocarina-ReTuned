@@ -308,9 +308,12 @@ jobs:
             echo "Configure ANDROID_RELEASE_DEBUG_KEY_PASSWORD." >&2
             exit 1
           }
-          keystore="$RUNNER_TEMP/android-release-debug.jks"
-          printf '%s' "$ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          keystore=/tmp/keystore.jks
+          printf '%s' "$ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$keystore"
           chmod 600 "$keystore"
+          keytool -list -keystore "$keystore" \
+            -storepass "$ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD" \
+            -alias android-release-debug >/dev/null
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" sign \
