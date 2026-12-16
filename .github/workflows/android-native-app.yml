@@ -55,6 +55,25 @@ jobs:
           run-id: ${{ inputs.host_run }}
           name: Ocarina-ReTuned-Native-Android-arm64-${{ inputs.host_revision }}
           path: host
+      - name: Require authorized ROM preparation inputs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          app = Path('engine/ports/android/app/src/main')
+          required = (
+              app / 'assets/retuned/preparation-kit.json',
+              app / 'assets/retuned/preparation-kit.zip',
+              app / 'jniLibs/arm64-v8a/libretuned_clang.so',
+              app / 'jniLibs/arm64-v8a/libretuned_lld.so',
+              app / 'jniLibs/arm64-v8a/libcapstone.so',
+          )
+          missing = [str(path) for path in required if not path.is_file()]
+          if missing:
+              raise SystemExit(
+                  'Cannot create an installable ROM-preparation APK. The neutral host '
+                  'artifact does not contain these authorized, redistributable tools: '
+                  + ', '.join(missing))
+          PY
       - name: Prepare neutral APK
         run: |
           python - <<'PY'
@@ -62,7 +81,8 @@ jobs:
           with tarfile.open('host/Ocarina-ReTuned-Native-Android-arm64.tar.gz') as t:
               t.extractall('stage', filter='data')
           PY
-          python tools/native/prepare_android_app.py engine
+          python tools/native/prepare_android_app.py engine \
+            --preparation-native-stage stage/Ocarina-ReTuned-Native-Android
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -79,11 +99,52 @@ jobs:
           mkdir -p artifacts
           cp engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk
           python - <<'PY'
-          import zipfile
+          import hashlib, io, json, zipfile
           p = 'artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk'
-          with zipfile.ZipFile(p) as z:
-              assert not any('title_aot' in n for n in z.namelist()), 'Title code in public APK'
-              assert not any(n.lower().endswith(('.cci','.3ds','.cia','.romfs','.zobj','.pak')) for n in z.namelist())
+          with zipfile.ZipFile(p) as apk:
+              names = set(apk.namelist())
+              required = {
+                  'assets/retuned/preparation-kit.json',
+                  'assets/retuned/preparation-kit.zip',
+                  'lib/arm64-v8a/libretuned_clang.so',
+                  'lib/arm64-v8a/libretuned_lld.so',
+                  'lib/arm64-v8a/libcapstone.so',
+              }
+              missing = sorted(required - names)
+              if missing:
+                  raise SystemExit(
+                      'Refusing to sign an APK without the complete ROM preparation '
+                      'payload. Missing: ' + ', '.join(missing) +
+                      '. This workflow currently receives only the neutral host; '
+                      'stage an authorized, redistributable preparation kit first.')
+              metadata = json.loads(apk.read('assets/retuned/preparation-kit.json'))
+              bundle = apk.read('assets/retuned/preparation-kit.zip')
+          if metadata.get('format') != 'retuned_preparation_asset_v1':
+              raise SystemExit('Unsupported ROM preparation manifest.')
+          if metadata.get('sha256') != hashlib.sha256(bundle).hexdigest():
+              raise SystemExit('ROM preparation kit checksum does not match its manifest.')
+          if not metadata.get('preparation_identity'):
+              raise SystemExit('ROM preparation kit has no stamped identity.')
+          with zipfile.ZipFile(io.BytesIO(bundle)) as tools:
+              required_tools = {
+                  'hud.elf', 'hud.ips', 'native-ui.zip', 'sdk/sdk.json',
+                  'engine/preparation-runtime.json',
+                  'engine/tools/triaevum_release/ctr_rom.py',
+                  'project/tools/native/android/rom_preparation.py',
+                  'project/tools/native/prepare_inputs.py',
+                  'project/tools/native/prepare_ui_assets.py',
+                  'project/tools/native/region_inputs.py',
+                  'project/tools/native/rom_setup.py',
+              }
+              missing_tools = sorted(required_tools - set(tools.namelist()))
+              if missing_tools:
+                  raise SystemExit('ROM preparation kit is incomplete: ' + ', '.join(missing_tools))
+              if sum(entry.file_size for entry in tools.infolist()) != metadata.get('unpacked_bytes'):
+                  raise SystemExit('ROM preparation kit size does not match its manifest.')
+          with zipfile.ZipFile(p) as apk:
+              names = set(apk.namelist())
+              assert not any('title_aot' in n for n in names), 'Title code in public APK'
+              assert not any(n.lower().endswith(('.cci','.3ds','.cia','.romfs','.zobj','.pak')) for n in names)
           PY
       - name: Sign installable prototype
         run: |

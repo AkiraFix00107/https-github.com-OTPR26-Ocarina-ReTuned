@@ -206,7 +206,7 @@ public final class RomPreparationService extends Service {
                 progress("copying", "Reading your ROM. The original file will not be changed...");
                 try (InputStream source = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(input)) {
                     if (source == null) throw new IOException("The ROM could not be opened.");
-                    byte[] block = new byte[1024 * 1024]; int count; long total = 0, lastReport = 0;
+                    byte[] block = new byte[4 * 1024 * 1024]; int count; long total = 0, lastReport = 0;
                     while ((count = source.read(block)) != -1) {
                         if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
                         total += count;
