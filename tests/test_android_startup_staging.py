@@ -12,8 +12,8 @@ spec.loader.exec_module(staging)
 
 class AndroidStartupStagingTests(unittest.TestCase):
     def test_clean_and_legacy_staging_are_idempotent(self):
-        for legacy in (False, True):
-            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as temporary:
+        for legacy, font_indent in ((False, '    '), (True, '      ')):
+            with self.subTest(legacy=legacy, font_indent=font_indent), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 native = 'tools/oot3d/native_game_runtime/'
                 backend = 'runtime/three_ds_recomp/src/fast/backends/'
@@ -26,7 +26,7 @@ class AndroidStartupStagingTests(unittest.TestCase):
                         'void NativeA32WindowSession::Setup() {\n'
                         '  manifest = Oot3dNativeGame::LoadNativeA32ProcessImageManifest(\n'
                         '  if (!launch.TopScreenTextureOverridePackPath.empty()) {\n'
-                        '    const auto fontPath =\n'
+                        f'{font_indent}const auto fontPath =\n'
                         '  auto &process = processStorage.emplace(\n'
                         '  if (!Oot3dNativeGame::MountNativeA32ProcessImage(\n'
                         '          process, *manifest, std::filesystem::path{}, &error)) {\n'
@@ -62,6 +62,5 @@ class AndroidStartupStagingTests(unittest.TestCase):
                 self.assertEqual(before[native + 'oot3d_native_game.cpp'].count('RetunedStartupException(ex.what());'), 1)
                 setup = before[native + 'oot3d_native_a32_window_setup.cpp']
                 self.assertEqual(setup.count('RetunedStartupStage(4);'), 1)
-                self.assertIn('if (!launch.TopScreenTextureOverridePackPath.empty()) {\n'
-                              '    RetunedStartupStage(4);\n'
-                              '    const auto fontPath =', setup)
+                self.assertIn(f'{font_indent}RetunedStartupStage(4);\n'
+                              f'{font_indent}const auto fontPath =', setup)
