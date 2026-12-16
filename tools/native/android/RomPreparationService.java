@@ -42,12 +42,7 @@ public final class RomPreparationService extends Service {
             return START_NOT_STICKY;
         }
         String jobId = intent == null ? null : intent.getStringExtra(RANDOMIZER_JOB);
-        File job;
-        try { job = jobId == null ? null : randomizerJob(this, jobId); }
-        catch (IOException error) {
-            android.util.Log.e("ReTunedSetup", "App media storage is unavailable", error);
-            return START_NOT_STICKY;
-        }
+        File job = jobId == null ? null : randomizerJob(this, jobId);
         if (jobId != null && job == null) return START_NOT_STICKY;
         lifecycle.removeCallbacks(shutdown);
         if (!running.compareAndSet(false, true)) {
@@ -89,11 +84,16 @@ public final class RomPreparationService extends Service {
         return START_NOT_STICKY;
     }
 
-    static File randomizerJob(Context context, String id) throws IOException {
-        if (!id.matches("[0-9a-f]{32}")) return null;
-        File job = new File(PreparedGameStorage.root(context), "randomizer/jobs/" + id);
-        File seed = new File(job, "seed.json");
-        return seed.isFile() && seed.length() > 0 && seed.length() <= 8 * 1024 * 1024 ? job : null;
+    static File randomizerJob(Context context, String id) {
+        if (id == null || !id.matches("[0-9a-f]{32}")) return null;
+        try {
+            File job = new File(PreparedGameStorage.root(context), "randomizer/jobs/" + id);
+            File seed = new File(job, "seed.json");
+            return seed.isFile() && seed.length() > 0 && seed.length() <= 8 * 1024 * 1024 ? job : null;
+        } catch (IOException error) {
+            android.util.Log.e("ReTunedSetup", "App media storage is unavailable; cannot inspect the randomizer job.", error);
+            return null;
+        }
     }
 
     private static void writeRandomizerStatus(File job, String stage, String message) {
