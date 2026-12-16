@@ -37,17 +37,19 @@ Key additions and changes:
 
 Retained runtime components and the included ReFramed/Project Restoration-derived UI resources keep their original licenses and attribution notices.
 
-## Mejoras y Diferencias de esta Edición (Versión Optimizada para Gama Baja)
+## Mejoras y Diferencias de esta Edición (Compatibilidad y Rendimiento en Android)
 
-Esta edición parte del runtime y la base de traducción de TriAevum, y los adapta a Ocarina ReTuned. Frente al proyecto original, incluye:
+Esta edición parte del runtime y la base de traducción de TriAevum, y los adapta a Ocarina ReTuned. Frente a la versión original, el port Android ajusta la compatibilidad gráfica y los valores iniciales para reducir la carga en dispositivos con recursos limitados:
 
-- **Compatibilidad Vulkan 1.1 en Android:** el renderer y la generación de shaders NRI se ajustan a Vulkan 1.1/SPIR-V 1.3, con rutas de sincronización compatibles cuando el dispositivo no ofrece extensiones más recientes.
+- **Compatibilidad con más dispositivos Android:** el renderer y la generación de shaders NRI se ajustan a Vulkan 1.1/SPIR-V 1.3. Se usan rutas de sincronización compatibles cuando el dispositivo no ofrece extensiones más recientes.
 - **Sin el módulo MXAO/iMMERSE:** ese módulo no se incluye en el port Android; se conserva el runtime GPL y no se redistribuye código del módulo separado.
-- **Perfil de bajo consumo por defecto:** la hierba procedural, la oclusión ambiental y otros efectos costosos (incluidos reflejos e iluminación global) comienzan desactivados. Se pueden ajustar los efectos disponibles desde la configuración gráfica.
-- **Escala 3D configurable en Android:** el menú gráfico ofrece un deslizador de 1.50x a 5.00x en incrementos de 0.05x (1.50x corresponde a 360p sobre la base de 240p). La escala afecta a la escena 3D; el HUD y la interfaz conservan la resolución de salida.
+- **Menor carga gráfica inicial:** la hierba procedural, la oclusión ambiental y otros efectos costosos, incluidos reflejos e iluminación global, comienzan desactivados. Se pueden activar o ajustar los efectos disponibles desde la configuración gráfica.
+- **Resolución 3D ajustable:** Android ofrece un deslizador de escala de 1.50x a 5.00x en incrementos de 0.05x. El valor inferior equivale a 360p sobre la base de 240p; afecta a la escena 3D, mientras que el HUD y la interfaz conservan la resolución de salida. Reducir esta escala puede ayudar a bajar el trabajo de renderizado en equipos modestos.
 - **HUD y controles ReFramed:** HUD de una sola pantalla, menús de inventario/pausa, controles de cámara y salto manual con reasignación de objetos.
 - **Funciones de ReTuned:** diseños táctiles configurables, compatibilidad opcional con pantallas duales, importación de modelos PAK, menús de inicio y ajustes propios, y fuentes de diálogo Regular/Bold.
 - **Shaders generados localmente:** los GLSL y SPIR-V específicos del título que venían integrados se sustituyen por la generación local a partir de los datos del juego del usuario.
+
+La adaptación de Android y los ajustes descritos para compatibilidad y rendimiento se realizaron con ayuda de herramientas de inteligencia artificial. Son medidas orientadas a reducir requisitos y carga gráfica, no una garantía de una tasa de cuadros concreta: el resultado depende del dispositivo, sus controladores y la configuración elegida.
 
 Los componentes, recursos y trabajos derivados mantienen sus avisos, licencias y créditos originales; consulta las secciones de créditos y licencias y los avisos incluidos con cada componente. No se distribuyen ROMs ni datos de juego.
 
