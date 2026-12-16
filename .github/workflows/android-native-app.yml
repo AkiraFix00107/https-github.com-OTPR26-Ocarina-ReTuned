@@ -63,8 +63,13 @@ jobs:
           gh release download v0.9.2 --repo OTPR26/Ocarina-ReTuned \
             --pattern "*.apk" --dir "$RUNNER_TEMP/official-release"
           python - <<'PY'
+          import importlib.util
+          import io
+          import json
           import os
           from pathlib import Path
+          from pathlib import PurePosixPath
+          import stat
           import zipfile
 
           app = Path('engine/ports/android/app/src/main')
@@ -81,19 +86,56 @@ jobs:
               'lib/arm64-v8a/libcapstone.so':
                   app / 'jniLibs/arm64-v8a/libcapstone.so',
           }
+          capstone_required = {
+              'capstone/__init__.pyc',
+              'capstone/arm.pyc',
+              'capstone/arm_const.pyc',
+              'capstone/arm64.pyc',
+              'capstone/arm64_const.pyc',
+          }
           candidates = []
           for apk_path in sorted(release_dir.glob('*.apk')):
               with zipfile.ZipFile(apk_path) as apk:
                   names = apk.namelist()
-                  if all(names.count(name) == 1 for name in payload):
+                  if (all(names.count(name) == 1 for name in payload) and
+                          names.count('assets/chaquopy/app.imy') == 1 and
+                          names.count('assets/chaquopy/build.json') == 1):
                       candidates.append(apk_path)
           if len(candidates) != 1:
               raise SystemExit(
                   'Expected exactly one official release APK containing each '
-                  'required preparation input; found: '
+                  'required preparation input and Chaquopy runtime; found: '
                   + ', '.join(str(path) for path in candidates))
 
           with zipfile.ZipFile(candidates[0]) as apk:
+              build = json.loads(apk.read('assets/chaquopy/build.json'))
+              if build.get('python_version') != '3.13':
+                  raise SystemExit('Official Capstone bytecode is not for Python 3.13.')
+              with zipfile.ZipFile(io.BytesIO(apk.read('assets/chaquopy/app.imy'))) as modules:
+                  module_names = set(modules.namelist())
+                  if not capstone_required <= module_names:
+                      raise SystemExit('Official Chaquopy app archive lacks the Capstone Python package.')
+                  target_root = app / 'python'
+                  for entry in modules.infolist():
+                      name = entry.filename
+                      if not name.startswith('capstone/'):
+                          continue
+                      path = PurePosixPath(name)
+                      if (path.is_absolute() or '..' in path.parts or '\\' in name or
+                              entry.flag_bits & 1 or stat.S_ISLNK(entry.external_attr >> 16)):
+                          raise SystemExit('Unsafe path in official Capstone package.')
+                      if entry.is_dir():
+                          continue
+                      data = modules.read(entry)
+                      if name.endswith('.pyc') and data[:4] != importlib.util.MAGIC_NUMBER:
+                          raise SystemExit('Official Capstone bytecode does not match the Android Python runtime.')
+                      target = target_root.joinpath(*path.parts)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      if target.exists():
+                          raise SystemExit('Capstone package destination already exists.')
+                      target.write_bytes(data)
+              if not all((app / 'python' / name).is_file() for name in capstone_required):
+                  raise SystemExit('Failed to stage the complete Capstone Python package.')
               for source, target in payload.items():
                   target.parent.mkdir(parents=True, exist_ok=True)
                   target.write_bytes(apk.read(source))
@@ -110,6 +152,11 @@ jobs:
               app / 'jniLibs/arm64-v8a/libretuned_clang.so',
               app / 'jniLibs/arm64-v8a/libretuned_lld.so',
               app / 'jniLibs/arm64-v8a/libcapstone.so',
+              app / 'python/capstone/__init__.pyc',
+              app / 'python/capstone/arm.pyc',
+              app / 'python/capstone/arm_const.pyc',
+              app / 'python/capstone/arm64.pyc',
+              app / 'python/capstone/arm64_const.pyc',
           )
           missing = [str(path) for path in required if not path.is_file()]
           if missing:
@@ -144,16 +191,18 @@ jobs:
           mkdir -p artifacts
           cp engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk
           python - <<'PY'
-          import hashlib, io, json, zipfile
+          import hashlib, importlib.util, io, json, zipfile
           p = 'artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk'
           with zipfile.ZipFile(p) as apk:
               names = set(apk.namelist())
               required = {
                   'assets/retuned/preparation-kit.json',
                   'assets/retuned/preparation-kit.zip',
+                  'assets/chaquopy/app.imy',
                   'lib/arm64-v8a/libretuned_clang.so',
                   'lib/arm64-v8a/libretuned_lld.so',
                   'lib/arm64-v8a/libcapstone.so',
+                  'lib/arm64-v8a/libc++_shared.so',
               }
               missing = sorted(required - names)
               if missing:
@@ -162,6 +211,20 @@ jobs:
                       'payload. Missing: ' + ', '.join(missing) +
                       '. The official release APK must provide the authorized '
                       'preparation inputs.')
+              with zipfile.ZipFile(io.BytesIO(apk.read('assets/chaquopy/app.imy'))) as modules:
+                  module_names = set(modules.namelist())
+                  capstone_required = {
+                      'capstone/__init__.pyc',
+                      'capstone/arm.pyc',
+                      'capstone/arm_const.pyc',
+                      'capstone/arm64.pyc',
+                      'capstone/arm64_const.pyc',
+                  }
+                  if not capstone_required <= module_names:
+                      raise SystemExit('Refusing to sign an APK without the Capstone Python package.')
+                  if any(modules.read(name)[:4] != importlib.util.MAGIC_NUMBER
+                         for name in capstone_required):
+                      raise SystemExit('Refusing to sign an APK with incompatible Capstone bytecode.')
               metadata = json.loads(apk.read('assets/retuned/preparation-kit.json'))
               bundle = apk.read('assets/retuned/preparation-kit.zip')
           if metadata.get('format') != 'retuned_preparation_asset_v1':

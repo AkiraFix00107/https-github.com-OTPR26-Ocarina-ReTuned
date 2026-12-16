@@ -17,7 +17,7 @@ public final class GraphicsDriverProbeService extends Service {
         running = true;
         ResultReceiver receiver = intent.getParcelableExtra("receiver");
         Handler handler = new Handler(Looper.getMainLooper());
-        handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 18000);
+        handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 28000);
         new Thread(() -> {
             Bundle result = new Bundle();
             try {

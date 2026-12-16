@@ -131,7 +131,7 @@ final class GraphicsDriver {
         };
         Intent request = new Intent(context, GraphicsDriverProbeService.class);
         request.putExtra("candidate", candidate.toString()); request.putExtra("receiver", receiver);
-        handler.postDelayed(finish, 20000);
+        handler.postDelayed(finish, 30000);
         try {
             bound[0] = context.bindService(request, connection[0], Context.BIND_AUTO_CREATE);
             if(!bound[0])finish.run();
