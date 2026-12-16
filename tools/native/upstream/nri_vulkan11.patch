@@ -349,7 +349,7 @@ index 5c94d5e8..c57b82bb 100644
      VkRenderPass renderPass = VK_NULL_HANDLE;
 -    VkResult vkResult = m_VK.CreateRenderPass2(m_Device, &renderPassInfo, m_AllocationCallbackPtr, &renderPass);
 +    VkResult vkResult = VK_SUCCESS;
-+    if (m_VK.CreateRenderPass2 != nullptr)
++    if (m_MinorVersion >= 2 && m_VK.CreateRenderPass2 != nullptr)
 +        vkResult = m_VK.CreateRenderPass2(m_Device, &renderPassInfo, m_AllocationCallbackPtr, &renderPass);
 +    else {
 +        if (desc.hasDepthResolve || desc.hasStencilResolve || desc.hasShadingRate) {

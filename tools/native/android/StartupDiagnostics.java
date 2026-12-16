@@ -6,7 +6,7 @@ import android.content.pm.*;
 import android.os.Build;
 import java.util.*;
 
-/** Local report containing checkpoints and recognized errors, without raw exception messages. */
+/** Local startup report containing checkpoints and bounded native exception details. */
 public final class StartupDiagnostics extends Application {
     static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("startup-diagnostics", 0); }
     static synchronized void stage(Context c, String stage) { prefs(c).edit().putString("stage", stage).commit(); }

@@ -25,7 +25,7 @@ If Ocarina ReTuned closes unexpectedly, open it again. On supported Android vers
 
 You can also open **Startup diagnostics** from first-time setup or the save-file manager. Paste the copied report into your GitHub issue, along with whether the ROM chooser appeared and what you last saw.
 
-The report includes the app version, device model, Android version, memory availability, advertised Vulkan capabilities, last recorded startup stage, and any captured failure. It excludes ROMs, saves, file paths, account identifiers, and raw exception messages. Nothing is uploaded automatically.
+The report includes the app version, device model, Android version, memory availability, advertised Vulkan capabilities, last recorded startup stage, and any captured failure. Native exception text is included up to 2,048 characters, with control characters replaced; review it for paths or other private details before sharing. Java stack reports and native tombstones remain structurally filtered. Nothing is uploaded automatically.
 
 Native startup checkpoints cover module loading,
 fonts, guest memory, Vulkan, shader preparation, and guest execution. Each records
@@ -42,10 +42,9 @@ selection, including when the renderer rejects a candidate. The renderer require
 Vulkan 1.1; Android's advertised feature version alone does not establish the
 driver's runtime version.
 
-Caught native exceptions mark recovery as pending. Recognized errors retain the
-Vulkan operation and numeric `VkResult`, a minimum-version failure, or a known SDL
-initialization failure. Java linker errors can retain a missing symbol or a known
-library name. Unrecognized messages, paths, and other library names are omitted.
+Caught native exceptions mark recovery as pending and retain their bounded `what()`
+text so otherwise-unclassified Vulkan failures can be diagnosed. Java linker errors
+can retain a missing symbol or a known library name.
 
 On Android 12 and later, an available native tombstone is reduced to the signal,
 up to 12 frames from the crashing thread, module-relative program counters, known
