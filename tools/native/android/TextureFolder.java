@@ -38,8 +38,9 @@ public final class TextureFolder {
   try{activity.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){busy=false;status="Could not keep folder permission: "+message(e);return;}
   status="Finding textures in all subfolders...";
   new Thread(()->{
-   File index=new File(new File(PreparedGameStorage.root(activity),"retuned-texture-links"),UUID.randomUUID().toString());
+   File index=null;
    try{
+    index=new File(new File(PreparedGameStorage.root(activity),"retuned-texture-links"),UUID.randomUUID().toString());
     if(!index.mkdirs())throw new IOException("Cannot create texture index");
     Map<String,String> found=new HashMap<>();Set<String> visited=new HashSet<>();
     ArrayDeque<String[]> queue=new ArrayDeque<>();queue.add(new String[]{DocumentsContract.getTreeDocumentId(tree),"","0"});
@@ -72,7 +73,7 @@ public final class TextureFolder {
     documents.putAll(found);preferences.edit().putString("index",index.getAbsolutePath()).putString("tree",tree.toString()).apply();
     synchronized(this){selection=index.getAbsolutePath();}
     status=images+" texture images found. Source files stay in your selected folder.";
-   }catch(Exception e){status="Could not use texture folder: "+message(e)+". Existing textures are unchanged.";delete(index);}
+   }catch(Exception e){status="Could not use texture folder: "+message(e)+". Existing textures are unchanged.";if(index!=null)delete(index);}
    finally{busy=false;}
   },"texture-folder-index").start();
  }
