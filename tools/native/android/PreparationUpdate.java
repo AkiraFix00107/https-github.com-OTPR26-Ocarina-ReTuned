@@ -26,8 +26,7 @@ final class PreparationUpdate {
     }
     static boolean current(Context context) throws Exception {
         String required = expected(context);
-        File root = context.getExternalFilesDir(null);
-        if (root == null) return false;
+        File root = PreparedGameStorage.root(context);
         JSONObject profile = new JSONObject(new String(Files.readAllBytes(new File(root, "native-launch.json").toPath()), StandardCharsets.UTF_8));
         JSONArray args = profile.getJSONArray("arguments");
         for (int i = 0; i + 1 < args.length(); i++) {

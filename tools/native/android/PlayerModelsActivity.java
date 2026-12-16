@@ -101,9 +101,13 @@ public final class PlayerModelsActivity extends Activity {
         if(busy)return; setBusy(true); message.setText("Preparing player-model import…");
         new Thread(()->{
             File input = null;
-            try (PreparationSession session=PreparationSession.acquire(new File(getFilesDir(),"native-data"))) {
+            try {
+                PreparedGameStorage.migrateLegacy(this);
+                File root=PreparedGameStorage.root(this);
+                File nativeData=new File(root,"native-data");
+                try (PreparationSession session=PreparationSession.acquire(nativeData)) {
                 // No worker using this build can hold a Python transaction now.
-                new File(getFilesDir(),"native-data/.rom-setup.lock").delete();
+                new File(nativeData,".rom-setup.lock").delete();
                 if(selection!=null) {
                     input = File.createTempFile("player-model-",".pak",getCacheDir());
                     try(InputStream source=getContentResolver().openInputStream(selection.getData()); OutputStream out=new FileOutputStream(input)) {
@@ -117,11 +121,10 @@ public final class PlayerModelsActivity extends Activity {
                 }
                 File kit = PreparationKit.install(this);
                 if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));
-                File root=getExternalFilesDir(null);
-                if(root==null)throw new IOException("Game storage is unavailable");
                 Python.getInstance().getModule("retuned_models_entry").callAttr("change",kit.getAbsolutePath(),
-                    root.getAbsolutePath(),new File(getFilesDir(),"native-data").getAbsolutePath(),input==null?null:input.getAbsolutePath(),role,useImported);
+                    root.getAbsolutePath(),nativeData.getAbsolutePath(),input==null?null:input.getAbsolutePath(),role,useImported);
                 runOnUiThread(()->{refreshSelection();message.setText(selection==null?(useImported?"Imported model selected.":"Original Link selected. Your PAK is retained."):"Player model imported. Return to the app to try it.");});
+                }
             } catch(Exception error) {
                 // Python tracebacks may contain private paths. Keep them out of UI reports.
                 runOnUiThread(()->message.setText("Model import could not finish. Choose a supported OoT child/adult human model. Your previous game setup is unchanged."));
@@ -140,7 +143,7 @@ public final class PlayerModelsActivity extends Activity {
         if(modelMode==null)return;
         refreshing=true;currentImported=false;hasImported=false;String name="No PAK model imported for this age.";
         try {
-            File root=getExternalFilesDir(null);
+            File root=PreparedGameStorage.rootOrThrow(this);
             org.json.JSONArray args=readJson(new File(root,"native-launch.json"),1024*1024).getJSONArray("arguments");
             for(int i=0;i+1<args.length();i++) {
                 if(!args.getString(i).equals("--a32-process-manifest"))continue;

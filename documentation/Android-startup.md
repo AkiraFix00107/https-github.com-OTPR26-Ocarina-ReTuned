@@ -19,6 +19,26 @@ rendering are used only when available; NRI falls back to legacy queue submissio
 barriers, and render passes. Mali support remains experimental and has not been
 tested on hardware.
 
+Prepared installations, their launch profile, settings, caches, and saves live
+under the first directory returned by `getExternalMediaDirs()`
+(`Android/media/<package>`). On an app update, legacy internal prepared data is
+copied and verified before the old copy is removed. Back up this folder before
+uninstalling; restoring it after reinstall lets the app find the existing
+`native-launch.json` and compiled game module. Android loads executable modules
+from the app-private `native-runtime` cache; that copy is recreated from the
+verified media-folder module when needed, while the launch profile and game data
+remain in `Android/media`.
+
+The Android workflow uses one persistent signing identity. Configure the GitHub
+Actions secrets `ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64`,
+`ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD`, and
+`ANDROID_RELEASE_DEBUG_KEY_PASSWORD` with a JKS containing the
+`android-release-debug` alias. Generate and retain that keystore outside the
+repository; do not commit the JKS or passwords. The workflow fails rather than
+silently generating a different signing key when the secrets are missing. An APK
+already installed with an earlier, randomly generated key cannot be updated with
+the new identity; preserve its game data before replacing that APK.
+
 ## Reporting startup failures
 
 If Ocarina ReTuned closes unexpectedly, open it again. On supported Android versions, a recovery screen offers **Copy report** and **Continue to app**.

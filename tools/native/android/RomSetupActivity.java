@@ -34,6 +34,8 @@ public class RomSetupActivity extends Activity {
     private boolean busy, registered, starting, ignorePreviousStatus, driverChecked;
     private TextView driverStatus;
     private boolean requiredUpdate, automaticUpdate, pendingAutomaticUpdate, handingOff;
+    private boolean storageMigrationRunning, storageMigrationComplete;
+    private Button retryStorage;
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             try { latestProgress = new JSONObject(intent.getStringExtra("progress")); }
@@ -43,9 +45,8 @@ public class RomSetupActivity extends Activity {
     };
 
     static boolean ready(Context context) {
-        File root = context.getExternalFilesDir(null);
-        if (root == null) return false;
         try {
+            File root = PreparedGameStorage.root(context);
             JSONObject profile = new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(root, "native-launch.json").toPath()), StandardCharsets.UTF_8));
             JSONArray args = profile.getJSONArray("arguments");
             File manifest = null, module = null;
@@ -59,7 +60,7 @@ public class RomSetupActivity extends Activity {
     }
 
     private boolean hasLocalInputs() {
-        File[] entries = new File(getFilesDir(), "native-data/verified-inputs").listFiles();
+        File[] entries = new File(PreparedGameStorage.rootOrThrow(this), "native-data/verified-inputs").listFiles();
         if (entries != null) for (File entry : entries)
             if (entry.getName().matches("[0-9a-f]{64}") && new File(entry, "receipt.json").isFile()) return true;
         return false;
@@ -105,17 +106,46 @@ public class RomSetupActivity extends Activity {
         drivers.setOnClickListener(v -> GraphicsDriver.choose(this)); check.addView(drivers);
         Button system = button("Use system driver");
         system.setOnClickListener(v -> { GraphicsDriver.useSystem(this); recreate(); }); check.addView(system);
+        retryStorage = button("Retry storage migration");
+        retryStorage.setVisibility(View.GONE);
+        retryStorage.setOnClickListener(v -> showSetup(null));
+        check.addView(retryStorage);
         setContentView(check);
         try {
             GraphicsDriver.check(this,GraphicsDriver.read(this),result -> {
                 if(isDestroyed() || isFinishing())return;
                 if(result.containsKey("error")){status.setText(result.getString("error"));return;}
-                driverChecked=true; showSetup(state); if(!handingOff)resumeSetup();
+                driverChecked=true; showSetup(state);
             });
         } catch(Exception error) { status.setText("The selected graphics driver is unavailable. Select System driver to recover."); }
     }
 
     private void showSetup(Bundle state) {
+        if (storageMigrationRunning || storageMigrationComplete) return;
+        storageMigrationRunning = true;
+        driverStatus.setText("Checking prepared game storage and preserving existing data…");
+        new Thread(() -> {
+            String failure = null;
+            try { PreparedGameStorage.migrateLegacy(this); }
+            catch (Exception error) {
+                failure = error.getMessage() == null ? "Could not migrate prepared game storage." : error.getMessage();
+            }
+            String result = failure;
+            runOnUiThread(() -> {
+                storageMigrationRunning = false;
+                if (result != null) {
+                    driverStatus.setText(result + " Your existing prepared data is preserved.");
+                    retryStorage.setVisibility(View.VISIBLE);
+                    return;
+                }
+                storageMigrationComplete = true;
+                showSetupReady(state);
+                if (!handingOff) resumeSetup();
+            });
+        }, "prepared-game-storage-migration").start();
+    }
+
+    private void showSetupReady(Bundle state) {
         StartupDiagnostics.stage(this, "launcher / checking prepared ROM");
         boolean updating = ready(this);
         boolean requested = getIntent().getBooleanExtra("reprepare-rom", false);
@@ -269,7 +299,8 @@ public class RomSetupActivity extends Activity {
     }
     private void restoreProgress() {
         try {
-            JSONObject saved = new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(), "rom-setup-status.json").toPath()), StandardCharsets.UTF_8));
+            JSONObject saved = new JSONObject(new String(java.nio.file.Files.readAllBytes(
+                new File(PreparedGameStorage.rootOrThrow(this), "rom-setup-status.json").toPath()), StandardCharsets.UTF_8));
             if (saved.optLong("started_at", 0) < requestedAt) return;
             latestProgress = saved;
             String stage = saved.getString("stage");

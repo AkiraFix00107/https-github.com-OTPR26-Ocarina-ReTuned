@@ -16,14 +16,14 @@ public final class SaveFiles {
     private static volatile String status="";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("save-files",0);}
     static File root(Context c)throws IOException {
-        File base=c.getExternalFilesDir(null);if(base==null)throw new IOException("App save storage is unavailable");
+        File base=PreparedGameStorage.root(c);
         File root=new File(base,"saves"),profile=new File(base,"native-launch.json");
         if(profile.isFile())try{
             JSONArray args=new JSONObject(new String(Files.readAllBytes(profile.toPath()),StandardCharsets.UTF_8)).getJSONArray("arguments");
             for(int i=0;i+1<args.length();i++)if(args.getString(i).equals("--save-data")){root=new File(args.getString(i+1));break;}
         }catch(JSONException e){throw new IOException("Launch settings are invalid; saves were not changed",e);}
-        String path=root.getCanonicalPath(),external=base.getCanonicalPath()+File.separator,internal=c.getFilesDir().getCanonicalPath()+File.separator;
-        if(!path.startsWith(external)&&!path.startsWith(internal))throw new IOException("This custom launch profile uses an unsupported save path");return root;
+        String path=root.getCanonicalPath(),external=base.getCanonicalPath()+File.separator;
+        if(!path.startsWith(external))throw new IOException("This launch profile uses an unsupported save path");return root;
     }
     static Uri folder(Context c){String value=prefs(c).getString("tree","");return value.isEmpty()?null:Uri.parse(value);}
     public static String status(){return status;}

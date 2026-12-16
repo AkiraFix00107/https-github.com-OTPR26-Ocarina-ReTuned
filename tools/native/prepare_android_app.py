@@ -238,7 +238,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
 
 
     # The Java bootstrap can run before SDL/title loading on a clean install.
-    for name in ('RandomizerSession.java', 'RandomizerRestartActivity.java', 'GraphicsDriver.java', 'GraphicsDriverRestartActivity.java', 'GraphicsDriverPickerActivity.java', 'GraphicsDriverProbeService.java', 'RomSetupActivity.java', 'RomPreparationActivity.java', 'RomPreparationService.java', 'PreparationSession.java', 'PreparationProgress.java', 'GameSession.java', 'PreparationUpdate.java', 'PreparationKit.java', 'SaveFilesCore.java', 'SaveDocumentStore.java', 'SaveFiles.java', 'SaveFilesActivity.java', 'PlayerModelsActivity.java', 'StartupReport.java', 'NativeCrashReport.java', 'StartupDiagnostics.java', 'StartupDiagnosticsActivity.java'):
+    for name in ('PreparedGameStorage.java', 'RandomizerSession.java', 'RandomizerRestartActivity.java', 'GraphicsDriver.java', 'GraphicsDriverRestartActivity.java', 'GraphicsDriverPickerActivity.java', 'GraphicsDriverProbeService.java', 'RomSetupActivity.java', 'RomPreparationActivity.java', 'RomPreparationService.java', 'PreparationSession.java', 'PreparationProgress.java', 'GameSession.java', 'PreparationUpdate.java', 'PreparationKit.java', 'SaveFilesCore.java', 'SaveDocumentStore.java', 'SaveFiles.java', 'SaveFilesActivity.java', 'PlayerModelsActivity.java', 'StartupReport.java', 'NativeCrashReport.java', 'StartupDiagnostics.java', 'StartupDiagnosticsActivity.java'):
         shutil.copy2(Path(__file__).parent/'android'/name, activity.parent/name)
     manifest = root/'app/src/main/AndroidManifest.xml'
     text = manifest.read_text()
@@ -327,7 +327,11 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
     if 'StartupDiagnostics.stage(this, "loading SDL and game libraries")' not in text:
         text = text.replace('        super.onCreate(state);', '        StartupDiagnostics.stage(this, "loading SDL and game libraries");\n        super.onCreate(state);\n        if (org.libsdl.app.SDLActivity.mBrokenLibraries) {\n            if (!StartupDiagnostics.prefs(this).getBoolean("pending", false)) StartupDiagnostics.failure(this, new IllegalStateException("SDL initialization failed"));\n            startActivity(new android.content.Intent(this, StartupDiagnosticsActivity.class)); finish(); return;\n        }\n        StartupDiagnostics.stage(this, "SDL activity created");')
         text = text.replace('        return new TriAevumSurface(context, maximumShortEdge);', '        StartupDiagnostics.stage(this, "creating graphics surface");\n        return new TriAevumSurface(context, maximumShortEdge);')
-    text = text.replace('        File profile = new File(getExternalFilesDir(null), "native-launch.json");', '        StartupDiagnostics.stage(this, "starting native runtime / Vulkan initialization");\n        File profile = new File(getExternalFilesDir(null), "native-launch.json");')
+    profile_line = '        File profile = new File(PreparedGameStorage.rootOrThrow(this), "native-launch.json");'
+    text = text.replace('        File profile = new File(getExternalFilesDir(null), "native-launch.json");', profile_line)
+    if 'StartupDiagnostics.stage(this, "starting native runtime / Vulkan initialization");' not in text:
+        text = text.replace(profile_line, '        StartupDiagnostics.stage(this, "starting native runtime / Vulkan initialization");\n'
+            + profile_line)
     if 'SDLActivity.mBrokenLibraries' not in text:
         text = text.replace('        super.onCreate(state);', '        super.onCreate(state);\n        if (org.libsdl.app.SDLActivity.mBrokenLibraries) {\n            if (!StartupDiagnostics.prefs(this).getBoolean("pending", false)) StartupDiagnostics.failure(this, new IllegalStateException("SDL initialization failed"));\n            startActivity(new android.content.Intent(this, StartupDiagnosticsActivity.class)); finish(); return;\n        }')
     if 'public void loadLibraries()' not in text:

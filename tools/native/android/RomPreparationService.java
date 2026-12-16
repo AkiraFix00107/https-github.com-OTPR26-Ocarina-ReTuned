@@ -42,7 +42,12 @@ public final class RomPreparationService extends Service {
             return START_NOT_STICKY;
         }
         String jobId = intent == null ? null : intent.getStringExtra(RANDOMIZER_JOB);
-        File job = jobId == null ? null : randomizerJob(this, jobId);
+        File job;
+        try { job = jobId == null ? null : randomizerJob(this, jobId); }
+        catch (IOException error) {
+            android.util.Log.e("ReTunedSetup", "App media storage is unavailable", error);
+            return START_NOT_STICKY;
+        }
         if (jobId != null && job == null) return START_NOT_STICKY;
         lifecycle.removeCallbacks(shutdown);
         if (!running.compareAndSet(false, true)) {
@@ -66,7 +71,7 @@ public final class RomPreparationService extends Service {
         final String selected = intent == null ? null : intent.getStringExtra("uri");
         startedAt = stageStartedAt = System.currentTimeMillis();
         try {
-            File timings = new File(getFilesDir(), "native-data/setup-timings.json");
+            File timings = new File(PreparedGameStorage.root(this), "native-data/setup-timings.json");
             JSONObject previous = new JSONObject(new String(java.nio.file.Files.readAllBytes(timings.toPath()), StandardCharsets.UTF_8));
             if ("complete".equals(previous.optString("outcome"))) {
                 org.json.JSONArray stages = previous.getJSONArray("stages");
@@ -84,9 +89,9 @@ public final class RomPreparationService extends Service {
         return START_NOT_STICKY;
     }
 
-    static File randomizerJob(Context context, String id) {
+    static File randomizerJob(Context context, String id) throws IOException {
         if (!id.matches("[0-9a-f]{32}")) return null;
-        File job = new File(context.getFilesDir(), "randomizer/jobs/" + id);
+        File job = new File(PreparedGameStorage.root(context), "randomizer/jobs/" + id);
         File seed = new File(job, "seed.json");
         return seed.isFile() && seed.length() > 0 && seed.length() <= 8 * 1024 * 1024 ? job : null;
     }
@@ -126,7 +131,7 @@ public final class RomPreparationService extends Service {
             JSONObject status = new JSONObject().put("stage", stage).put("message", message)
                 .put("completed", completed).put("total", total).put("started_at", startedAt)
                 .put("stage_started_at", stageStartedAt).put("previous_duration", previous).put("updated_at", now);
-            AtomicFile file = new AtomicFile(new File(getFilesDir(), "rom-setup-status.json"));
+            AtomicFile file = new AtomicFile(new File(PreparedGameStorage.root(this), "rom-setup-status.json"));
             FileOutputStream output = file.startWrite();
             try { output.write(status.toString().getBytes(StandardCharsets.UTF_8)); file.finishWrite(output); }
             catch (Exception error) { file.failWrite(output); throw error; }
@@ -143,15 +148,19 @@ public final class RomPreparationService extends Service {
 
     private void prepareRandomizer(File job) {
         cancelFile = new File(job, "cancel");
-        try (PreparationSession session = PreparationSession.acquire(new File(getFilesDir(), "native-data"))) {
-            progress("tools", "Preparing the local randomizer tools…");
-            File kit = PreparationKit.install(this);
-            if (cancelFile.exists()) { progress("cancelled", "Randomizer preparation cancelled."); return; }
-            if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
-            Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare_randomizer",
-                kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir,
-                new File(getFilesDir(), "randomizer").getAbsolutePath(), job.getAbsolutePath(), this);
-            progress("complete", "Randomizer is ready.");
+        try {
+            PreparedGameStorage.migrateLegacy(this);
+            File root = PreparedGameStorage.root(this);
+            try (PreparationSession session = PreparationSession.acquire(new File(root, "native-data"))) {
+                progress("tools", "Preparing the local randomizer tools…");
+                File kit = PreparationKit.install(this);
+                if (cancelFile.exists()) { progress("cancelled", "Randomizer preparation cancelled."); return; }
+                if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
+                Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare_randomizer",
+                    kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir,
+                    new File(root, "randomizer").getAbsolutePath(), job.getAbsolutePath(), this);
+                progress("complete", "Randomizer is ready.");
+            }
         } catch (Exception error) {
             android.util.Log.e("ReTunedSetup", "Local randomizer preparation failed", error);
             if (cancelFile.exists()) progress("cancelled", "Randomizer preparation cancelled.");
@@ -173,63 +182,64 @@ public final class RomPreparationService extends Service {
     }
 
     private void prepare(String selected, boolean reuseInputs) {
-        File input = new File(getFilesDir(), ".rom-input-" + UUID.randomUUID() + ".cci");
-        File internal = new File(getFilesDir(), "native-data");
-        try (PreparationSession session = PreparationSession.acquire(internal)) {
-            if (selected == null && !reuseInputs) throw new IOException("Choose your ROM to begin setup.");
-            File userdata = getExternalFilesDir(null);
-            if (userdata == null) throw new IOException("App data storage is unavailable.");
-            if (!internal.isDirectory() && !internal.mkdirs()) throw new IOException("Cannot create game data directory.");
-            // This is the only preparation service process and no worker is
-            // active before this job. Remove only its reserved interrupted work,
-            // never immutable installations or the external save/settings tree.
-            File[] partials = internal.listFiles((directory, name) -> name.startsWith(".rom-setup-"));
-            if (partials != null) for (File partial : partials) PreparationKit.deleteTree(partial);
-            new File(internal, ".rom-setup.lock").delete();
-            cancelFile = new File(internal, "cancel-request"); cancelFile.delete();
-            if (cancelRequested.get()) new FileOutputStream(cancelFile).close();
-            progress("tools", "Preparing the local setup tools...");
-            File kit = PreparationKit.install(this);
-            if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
-            if (reuseInputs) {
-                if (new StatFs(getFilesDir().getPath()).getAvailableBytes() < 1610612736L)
-                    throw new IOException("Not enough free storage to update the prepared game. Free about 2 GB and try again.");
-            } else {
-                Uri uri = Uri.parse(selected);
-                long size = -1;
-                try (Cursor cursor = getContentResolver().query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
-                    if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) size = cursor.getLong(0);
-                }
-                long required = 1610612736L + (size > 0 ? size : 1073741824L);
-                if (new StatFs(getFilesDir().getPath()).getAvailableBytes() < required)
-                    throw new IOException("Not enough free storage for setup. Free about 3 GB and try again.");
-                progress("copying", "Reading your ROM. The original file will not be changed...");
-                try (InputStream source = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(input)) {
-                    if (source == null) throw new IOException("The ROM could not be opened.");
-                    byte[] block = new byte[4 * 1024 * 1024]; int count; long total = 0, lastReport = 0;
-                    while ((count = source.read(block)) != -1) {
-                        if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
-                        total += count;
-                        if (total > 4294967296L) throw new IOException("This file is too large to be a supported ROM.");
-                        output.write(block, 0, count);
-                        long now = System.currentTimeMillis();
-                        if (now - lastReport >= 500) {
-                            progressDetailed("copying", "Reading your ROM…", total, size); lastReport = now;
-                        }
+        File input = null;
+        try {
+            PreparedGameStorage.migrateLegacy(this);
+            File root = PreparedGameStorage.root(this);
+            input = new File(root, ".rom-input-" + UUID.randomUUID() + ".cci");
+            File internal = new File(root, "native-data");
+            try (PreparationSession session = PreparationSession.acquire(internal)) {
+                if (selected == null && !reuseInputs) throw new IOException("Choose your ROM to begin setup.");
+                File userdata = root;
+                if (!internal.isDirectory() && !internal.mkdirs()) throw new IOException("Cannot create game data directory.");
+                File[] partials = internal.listFiles((directory, name) -> name.startsWith(".rom-setup-"));
+                if (partials != null) for (File partial : partials) PreparationKit.deleteTree(partial);
+                new File(internal, ".rom-setup.lock").delete();
+                cancelFile = new File(internal, "cancel-request"); cancelFile.delete();
+                if (cancelRequested.get()) new FileOutputStream(cancelFile).close();
+                progress("tools", "Preparing the local setup tools...");
+                File kit = PreparationKit.install(this);
+                if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
+                if (reuseInputs) {
+                    if (new StatFs(root.getPath()).getAvailableBytes() < 1610612736L)
+                        throw new IOException("Not enough free storage to update the prepared game. Free about 2 GB and try again.");
+                } else {
+                    Uri uri = Uri.parse(selected);
+                    long size = -1;
+                    try (Cursor cursor = getContentResolver().query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
+                        if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) size = cursor.getLong(0);
                     }
-                    output.getFD().sync();
-                    progressDetailed("copying", "ROM read complete.", total, total);
+                    long required = 1610612736L + (size > 0 ? size : 1073741824L);
+                    if (new StatFs(root.getPath()).getAvailableBytes() < required)
+                        throw new IOException("Not enough free storage for setup. Free about 3 GB and try again.");
+                    progress("copying", "Reading your ROM. The original file will not be changed...");
+                    try (InputStream source = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(input)) {
+                        if (source == null) throw new IOException("The ROM could not be opened.");
+                        byte[] block = new byte[4 * 1024 * 1024]; int count; long total = 0, lastReport = 0;
+                        while ((count = source.read(block)) != -1) {
+                            if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
+                            total += count;
+                            if (total > 4294967296L) throw new IOException("This file is too large to be a supported ROM.");
+                            output.write(block, 0, count);
+                            long now = System.currentTimeMillis();
+                            if (now - lastReport >= 500) {
+                                progressDetailed("copying", "Reading your ROM…", total, size); lastReport = now;
+                            }
+                        }
+                        output.getFD().sync();
+                        progressDetailed("copying", "ROM read complete.", total, total);
+                    }
                 }
+                if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
+                Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare",
+                    kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir, reuseInputs ? "" : input.getAbsolutePath(),
+                    internal.getAbsolutePath(), userdata.getAbsolutePath(), cancelFile.getAbsolutePath(), PreparationUpdate.expected(this), this);
             }
-            if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
-            Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare",
-                kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir, reuseInputs ? "" : input.getAbsolutePath(),
-                internal.getAbsolutePath(), userdata.getAbsolutePath(), cancelFile.getAbsolutePath(), PreparationUpdate.expected(this), this);
         } catch (Exception error) {
             android.util.Log.e("ReTunedSetup", "Local preparation failed", error);
             progress("error", error.getMessage() == null ? "Setup could not finish. Please choose your ROM and try again." : error.getMessage());
         } finally {
-            input.delete();
+            if (input != null) input.delete();
             if (selected != null) {
                 try { getContentResolver().releasePersistableUriPermission(Uri.parse(selected), Intent.FLAG_GRANT_READ_URI_PERMISSION); }
                 catch (SecurityException ignored) { }

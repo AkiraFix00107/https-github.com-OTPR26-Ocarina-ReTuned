@@ -38,7 +38,7 @@ public final class TextureFolder {
   try{activity.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){busy=false;status="Could not keep folder permission: "+message(e);return;}
   status="Finding textures in all subfolders...";
   new Thread(()->{
-   File index=new File(new File(activity.getFilesDir(),"retuned-texture-links"),UUID.randomUUID().toString());
+   File index=new File(new File(PreparedGameStorage.root(activity),"retuned-texture-links"),UUID.randomUUID().toString());
    try{
     if(!index.mkdirs())throw new IOException("Cannot create texture index");
     Map<String,String> found=new HashMap<>();Set<String> visited=new HashSet<>();
@@ -88,7 +88,7 @@ public final class TextureFolder {
   for(Iterator<String> keys=links.keys();keys.hasNext();){String path=keys.next();documents.put(path,links.getString(path));}
  }
  private void updateStartupConfig(String path)throws Exception{
-  File config=new File(activity.getExternalFilesDir(null),"config/native-game.json");if(!config.isFile())return;
+  File config=new File(PreparedGameStorage.root(activity),"config/native-game.json");if(!config.isFile())return;
   JSONObject root=new JSONObject(new String(java.nio.file.Files.readAllBytes(config.toPath()),java.nio.charset.StandardCharsets.UTF_8));
   JSONObject packs=root.optJSONObject("TexturePacks");if(packs==null){packs=new JSONObject();root.put("TexturePacks",packs);}
   JSONObject azahar=packs.optJSONObject("Azahar");if(azahar==null){azahar=new JSONObject();packs.put("Azahar",azahar);}

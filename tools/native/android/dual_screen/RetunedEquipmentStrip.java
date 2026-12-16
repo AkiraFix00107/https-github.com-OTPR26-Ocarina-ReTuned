@@ -18,7 +18,7 @@ final class RetunedEquipmentStrip extends View {
  private final Bitmap[] boots=new Bitmap[3],tunics=new Bitmap[3],shields=new Bitmap[3];
  private Bitmap skin,stone,agony;
  private File artworkDirectory() {
-  File root=getContext().getExternalFilesDir(null);
+  File root=PreparedGameStorage.rootOrThrow(getContext());
   try {
    File profile=new File(root,"native-launch.json");
    org.json.JSONArray args=new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(profile.toPath()),java.nio.charset.StandardCharsets.UTF_8)).getJSONArray("arguments");
@@ -27,7 +27,7 @@ final class RetunedEquipmentStrip extends View {
     if(directory.isDirectory())return directory;
    }
   } catch(Exception error) {android.util.Log.w("ReTunedEquipment","Using existing artwork cache",error);}
-  return new File(getContext().getFilesDir(),"lower-equipment");
+  return new File(PreparedGameStorage.rootOrThrow(getContext()),"lower-equipment");
  }
  private Bitmap art(String name){return BitmapFactory.decodeFile(new File(artworkDirectory(),name+".png").getPath());}
  RetunedEquipmentStrip(Context context){super(context);setFocusable(false);

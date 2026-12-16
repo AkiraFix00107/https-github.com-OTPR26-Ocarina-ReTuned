@@ -151,7 +151,7 @@ public final class StartupDiagnostics extends Application {
 
     private static void appendPreparation(StringBuilder out, Context context) {
         try {
-            java.io.File file = new java.io.File(context.getFilesDir(), "native-data/setup-activity.json");
+            java.io.File file = new java.io.File(PreparedGameStorage.root(context), "native-data/setup-activity.json");
             if (file.length() > 65536) return;
             org.json.JSONObject activity = new org.json.JSONObject(new String(
                 java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8));

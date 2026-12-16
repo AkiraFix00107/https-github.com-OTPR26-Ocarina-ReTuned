@@ -291,23 +291,33 @@ jobs:
               assert not any(n.lower().endswith(('.cci','.3ds','.cia','.romfs','.zobj','.pak')) for n in names)
           PY
       - name: Sign installable prototype
+        env:
+          ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_DEBUG_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/android-prototype-debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          test -n "$ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64" || {
+            echo "Configure the persistent Android signing keystore GitHub secrets." >&2
+            exit 1
+          }
+          test -n "$ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD" || {
+            echo "Configure ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD." >&2
+            exit 1
+          }
+          test -n "$ANDROID_RELEASE_DEBUG_KEY_PASSWORD" || {
+            echo "Configure ANDROID_RELEASE_DEBUG_KEY_PASSWORD." >&2
+            exit 1
+          }
+          keystore="$RUNNER_TEMP/android-release-debug.jks"
+          printf '%s' "$ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" sign \
-            --ks "$RUNNER_TEMP/android-prototype-debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android \
-            --key-pass pass:android \
+            --ks "$keystore" \
+            --ks-key-alias android-release-debug \
+            --ks-pass env:ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_RELEASE_DEBUG_KEY_PASSWORD \
             --out artifacts/app-release-signed.apk \
             artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk
           "$apksigner" verify --verbose artifacts/app-release-signed.apk
