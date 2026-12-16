@@ -55,6 +55,50 @@ jobs:
           run-id: ${{ inputs.host_run }}
           name: Ocarina-ReTuned-Native-Android-arm64-${{ inputs.host_revision }}
           path: host
+      - name: Download official ROM preparation inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/official-release"
+          gh release download --repo OTPR26/Ocarina-ReTuned \
+            --pattern "*.apk" --dir "$RUNNER_TEMP/official-release"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import zipfile
+
+          app = Path('engine/ports/android/app/src/main')
+          release_dir = Path(os.environ['RUNNER_TEMP']) / 'official-release'
+          payload = {
+              'assets/retuned/preparation-kit.zip':
+                  app / 'assets/retuned/preparation-kit.zip',
+              'assets/retuned/preparation-kit.json':
+                  app / 'assets/retuned/preparation-kit.json',
+              'lib/arm64-v8a/libretuned_clang.so':
+                  app / 'jniLibs/arm64-v8a/libretuned_clang.so',
+              'lib/arm64-v8a/libretuned_lld.so':
+                  app / 'jniLibs/arm64-v8a/libretuned_lld.so',
+              'lib/arm64-v8a/libcapstone.so':
+                  app / 'jniLibs/arm64-v8a/libcapstone.so',
+          }
+          candidates = []
+          for apk_path in sorted(release_dir.glob('*.apk')):
+              with zipfile.ZipFile(apk_path) as apk:
+                  names = apk.namelist()
+                  if all(names.count(name) == 1 for name in payload):
+                      candidates.append(apk_path)
+          if len(candidates) != 1:
+              raise SystemExit(
+                  'Expected exactly one official release APK containing each '
+                  'required preparation input; found: '
+                  + ', '.join(str(path) for path in candidates))
+
+          with zipfile.ZipFile(candidates[0]) as apk:
+              for source, target in payload.items():
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(apk.read(source))
+          print(f'Extracted only the authorized preparation inputs from {candidates[0].name}.')
+          PY
       - name: Require authorized ROM preparation inputs
         run: |
           python - <<'PY'
@@ -71,7 +115,8 @@ jobs:
           if missing:
               raise SystemExit(
                   'Cannot create an installable ROM-preparation APK. The neutral host '
-                  'artifact does not contain these authorized, redistributable tools: '
+                  'artifact and official release APK do not provide these authorized '
+                  'preparation inputs: '
                   + ', '.join(missing))
           PY
       - name: Prepare neutral APK
@@ -115,8 +160,8 @@ jobs:
                   raise SystemExit(
                       'Refusing to sign an APK without the complete ROM preparation '
                       'payload. Missing: ' + ', '.join(missing) +
-                      '. This workflow currently receives only the neutral host; '
-                      'stage an authorized, redistributable preparation kit first.')
+                      '. The official release APK must provide the authorized '
+                      'preparation inputs.')
               metadata = json.loads(apk.read('assets/retuned/preparation-kit.json'))
               bundle = apk.read('assets/retuned/preparation-kit.zip')
           if metadata.get('format') != 'retuned_preparation_asset_v1':
