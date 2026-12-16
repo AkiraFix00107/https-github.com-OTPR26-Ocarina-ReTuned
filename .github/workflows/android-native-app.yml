@@ -168,24 +168,94 @@ jobs:
               raise SystemExit('Unsupported ROM preparation manifest.')
           if metadata.get('sha256') != hashlib.sha256(bundle).hexdigest():
               raise SystemExit('ROM preparation kit checksum does not match its manifest.')
-          if not metadata.get('preparation_identity'):
+          if not isinstance(metadata.get('preparation_identity'), str) or \
+                  len(metadata['preparation_identity']) != 64 or \
+                  any(c not in '0123456789abcdef' for c in metadata['preparation_identity']):
               raise SystemExit('ROM preparation kit has no stamped identity.')
           with zipfile.ZipFile(io.BytesIO(bundle)) as tools:
+              tool_names = tools.namelist()
+              if len(tool_names) != len(set(tool_names)):
+                  raise SystemExit('ROM preparation kit contains duplicate paths.')
               required_tools = {
                   'hud.elf', 'hud.ips', 'native-ui.zip', 'sdk/sdk.json',
                   'engine/preparation-runtime.json',
                   'engine/tools/triaevum_release/ctr_rom.py',
                   'project/tools/native/android/rom_preparation.py',
+                  'project/tools/native/preparation_cache.py',
                   'project/tools/native/prepare_inputs.py',
                   'project/tools/native/prepare_ui_assets.py',
+                  'project/tools/native/native_ui_resources.json',
+                  'project/tools/native/prepare_lower_equipment_art.py',
+                  'project/tools/native/prepare_open_font.py',
+                  'project/tools/native/generate_title_sources.py',
                   'project/tools/native/region_inputs.py',
                   'project/tools/native/rom_setup.py',
+                  'project/tools/reframed/prepare_native_image.py',
+                  'project/src/retuned/native_inputs.py',
+                  'project/resources/native-inputs.json',
+                  'project/resources/fonts/ReTunedDialogue-Styles.json',
+                  'project/resources/fonts/LICENSE.txt',
               }
-              missing_tools = sorted(required_tools - set(tools.namelist()))
+              missing_tools = sorted(required_tools - set(tool_names))
               if missing_tools:
                   raise SystemExit('ROM preparation kit is incomplete: ' + ', '.join(missing_tools))
               if sum(entry.file_size for entry in tools.infolist()) != metadata.get('unpacked_bytes'):
                   raise SystemExit('ROM preparation kit size does not match its manifest.')
+              runtime = json.loads(tools.read('engine/preparation-runtime.json'))
+              if (runtime.get('format') != 'retuned_preparation_runtime_v1' or
+                      runtime.get('source_revision') != '17218b0cfdb944645bb5cde5249f313dca7e53ce' or
+                      not isinstance(runtime.get('files'), dict) or not runtime['files']):
+                  raise SystemExit('ROM preparation runtime manifest is invalid.')
+              for name, expected in runtime['files'].items():
+                  if (not isinstance(name, str) or not isinstance(expected, str) or
+                          len(expected) != 64 or any(c not in '0123456789abcdef' for c in expected) or
+                          'engine/' + name not in tool_names or
+                          hashlib.sha256(tools.read('engine/' + name)).hexdigest() != expected):
+                      raise SystemExit('ROM preparation runtime is incomplete or has a checksum mismatch.')
+              sdk = json.loads(tools.read('sdk/sdk.json'))
+              sdk_files = sdk.get('files')
+              if (sdk.get('format') != 'retuned_android_title_sdk_v1' or
+                      not isinstance(sdk_files, dict) or not sdk_files):
+                  raise SystemExit('Android preparation SDK manifest is invalid.')
+              for name, expected in sdk_files.items():
+                  path = 'sdk/' + name
+                  if (not isinstance(name, str) or not isinstance(expected, str) or
+                          len(expected) != 64 or any(c not in '0123456789abcdef' for c in expected) or
+                          path not in tool_names or
+                          hashlib.sha256(tools.read(path)).hexdigest() != expected):
+                      raise SystemExit('Android preparation SDK is incomplete or has a checksum mismatch.')
+              pins = json.loads(tools.read('project/resources/native-inputs.json'))
+              if (pins.get('source_revision') != runtime['source_revision'] or
+                      pins.get('extractor_sha256') != hashlib.sha256(
+                          tools.read('engine/tools/triaevum_release/ctr_rom.py')).hexdigest()):
+                  raise SystemExit('ROM extractor does not match the pinned input catalog.')
+              fonts = json.loads(tools.read(
+                  'project/resources/fonts/ReTunedDialogue-Styles.json'))
+              if set(fonts.get('styles', {})) != {'regular', 'bold'}:
+                  raise SystemExit('Bundled dialogue font manifest is incomplete.')
+              for style in fonts['styles'].values():
+                  for field in ('native', 'coverage'):
+                      asset = style.get(field, {})
+                      name, expected = asset.get('file'), asset.get('sha256')
+                      path = 'project/resources/fonts/' + name if isinstance(name, str) else ''
+                      if (not path or path not in tool_names or
+                              not isinstance(expected, str) or len(expected) != 64 or
+                              any(c not in '0123456789abcdef' for c in expected) or
+                              hashlib.sha256(tools.read(path)).hexdigest() != expected):
+                          raise SystemExit('Bundled dialogue fonts are incomplete or have a checksum mismatch.')
+              ui_contract = json.loads(tools.read(
+                  'project/tools/native/native_ui_resources.json'))
+              expected_ui = {'romfs/' + name: value
+                             for name, value in ui_contract['resources'].items()}
+              expected_ui.update(ui_contract['notices'])
+              with zipfile.ZipFile(io.BytesIO(tools.read('native-ui.zip'))) as ui:
+                  if set(ui.namelist()) != set(expected_ui):
+                      raise SystemExit('Bundled native UI resources are incomplete.')
+                  for name, expected in expected_ui.items():
+                      contents = ui.read(name)
+                      if (len(contents) != expected['bytes'] or
+                              hashlib.sha256(contents).hexdigest() != expected['sha256']):
+                          raise SystemExit('Bundled native UI resources failed integrity checks.')
           with zipfile.ZipFile(p) as apk:
               names = set(apk.namelist())
               assert not any('title_aot' in n for n in names), 'Title code in public APK'
