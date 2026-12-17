@@ -32,12 +32,14 @@ class AndroidPreparationTests(unittest.TestCase):
         native_path = Path(__file__).resolve().parents[1] / 'native'
         sys.path.insert(0, str(native_path))
         try:
-            from prepare_android_app import route_android_context_paths
+            from prepare_android_app import (
+                route_android_context_paths, route_android_host_data_path)
         finally:
             sys.path.remove(str(native_path))
 
         with tempfile.TemporaryDirectory() as directory:
-            context = Path(directory) / 'runtime/three_ds_recomp/src/ship/Context.cpp'
+            engine = Path(directory)
+            context = engine / 'runtime/three_ds_recomp/src/ship/Context.cpp'
             context.parent.mkdir(parents=True)
             context.write_text(
                 '#include <cstring>\n'
@@ -58,6 +60,31 @@ class AndroidPreparationTests(unittest.TestCase):
             self.assertIn('#include <cstdlib>', patched)
             route_android_context_paths(directory)
             self.assertEqual(context.read_text(), patched)
+
+            host = engine / 'ports/android/runtime/android_host.cpp'
+            host.parent.mkdir(parents=True)
+            host.write_text(
+                '#include <cstdio>\n'
+                '#include <filesystem>\n'
+                '#include <stdexcept>\n'
+                'void InitializeAndroidGameHost() {\n'
+                '    const char* root = SDL_AndroidGetExternalStoragePath();\n'
+                '}\n')
+            route_android_host_data_path(directory)
+            patched_host = host.read_text()
+            self.assertIn('std::getenv("RETUNED_DATA_DIRECTORY")', patched_host)
+            self.assertIn('Prepared game data directory is unavailable', patched_host)
+            self.assertNotIn('SDL_AndroidGetExternalStoragePath()', patched_host)
+            route_android_host_data_path(directory)
+            self.assertEqual(host.read_text(), patched_host)
+
+        storage = (Path(__file__).resolve().parents[1]
+                   / 'native/android/PreparedGameStorage.java').read_text()
+        self.assertIn('context.getExternalMediaDirs()', storage)
+        android_app = (Path(__file__).resolve().parents[1]
+                       / 'native/prepare_android_app.py').read_text()
+        self.assertIn('Os.setenv("RETUNED_DATA_DIRECTORY", dataRoot, true)', android_app)
+        self.assertIn('Os.setenv("RETUNED_RESOURCE_DIRECTORY", dataRoot, true)', android_app)
 
     def test_retuned_entry_android_constructor_accepts_recovery_modules(self):
         android_path = Path(__file__).resolve().parents[1] / 'native/android'

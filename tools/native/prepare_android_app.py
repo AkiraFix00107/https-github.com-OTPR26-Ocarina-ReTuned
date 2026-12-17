@@ -40,6 +40,28 @@ def route_android_context_paths(engine):
     context.write_text(text)
 
 
+def route_android_host_data_path(engine):
+    host = Path(engine) / 'ports/android/runtime/android_host.cpp'
+    text = host.read_text()
+    include = '#include <cstdlib>\n'
+    if include not in text:
+        anchor = '#include <cstdio>\n'
+        if text.count(anchor) != 1:
+            raise ValueError('Android host include context changed: ' + str(host))
+        text = text.replace(anchor, anchor + include, 1)
+
+    before = '    const char* root = SDL_AndroidGetExternalStoragePath();'
+    after = ('    const char* root = std::getenv("RETUNED_DATA_DIRECTORY");\n'
+             '    if (!root || !*root) {\n'
+             '        throw std::runtime_error("Prepared game data directory is unavailable");\n'
+             '    }')
+    if after not in text:
+        if text.count(before) != 1:
+            raise ValueError('Android host data-directory context changed: ' + str(host))
+        text = text.replace(before, after, 1)
+    host.write_text(text)
+
+
 def update_android_preparation_kit(assets):
     import copy
     import hashlib
@@ -505,6 +527,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
         stamp_android(asset, root/'app/src/main/jniLibs/arm64-v8a', Path(preparation_native_stage)/'arm64-v8a')
 
     route_android_context_paths(engine)
+    route_android_host_data_path(engine)
     from apply_android_startup import apply as apply_startup
     apply_startup(engine)
 
