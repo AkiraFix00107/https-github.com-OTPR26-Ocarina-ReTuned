@@ -1,12 +1,25 @@
 import tempfile
 import unittest
 from pathlib import Path
+import re
 import sys
 from prepare_run import title_target, compile_module, prepare
 from unittest.mock import Mock
 
 
 class AndroidPreparationTests(unittest.TestCase):
+    def test_android_profile_rewrites_only_runtime_supported_options(self):
+        source = (Path(__file__).resolve().parents[1]
+                  / 'native/android/PreparedGameStorage.java').read_text()
+        normalization = source.split('private static ArrayList<String> normalizeMediaPaths', 1)[1]
+        normalization = normalization.split('private static void setPathArgument', 1)[0]
+        options = set(re.findall(r'setPathArgument\(arguments,\s*"(--[a-z-]+)"', normalization))
+        supported = {
+            '--resource-root', '--config', '--controls-config', '--save-data',
+            '--renderer-cache-directory', '--output',
+        }
+        self.assertEqual(options, supported)
+
     def test_android_context_uses_prepared_storage_environment(self):
         native_path = Path(__file__).resolve().parents[1] / 'native'
         sys.path.insert(0, str(native_path))

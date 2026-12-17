@@ -8,6 +8,8 @@ import java.util.*;
 
 /** Local startup report containing checkpoints and bounded native exception details. */
 public final class StartupDiagnostics extends Application {
+    private static final int NATIVE_STDERR_LIMIT = 16 * 1024;
+
     static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("startup-diagnostics", 0); }
     static synchronized void stage(Context c, String stage) { prefs(c).edit().putString("stage", stage).commit(); }
     static void graphics(Context c, int api, int vendor, int driver) {
@@ -72,7 +74,8 @@ public final class StartupDiagnostics extends Application {
                 for (ApplicationExitInfo exit : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 12)) {
                     if (!getPackageName().equals(exit.getProcessName()) || exit.getTimestamp() < previous) continue;
                     int reason = exit.getReason();
-                    if (reason == ApplicationExitInfo.REASON_CRASH || reason == ApplicationExitInfo.REASON_CRASH_NATIVE || reason == ApplicationExitInfo.REASON_ANR || reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE || reason == ApplicationExitInfo.REASON_LOW_MEMORY) {
+                    if (reason == ApplicationExitInfo.REASON_CRASH || reason == ApplicationExitInfo.REASON_CRASH_NATIVE || reason == ApplicationExitInfo.REASON_ANR || reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE || reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
+                            (reason == ApplicationExitInfo.REASON_EXIT_SELF && exit.getStatus() != 0)) {
                         failure = "Android exit reason=" + reason + " (" + exitName(reason) + "), status=" + exit.getStatus()
                             + "\nLast stage: " + p.getString("stage", "unknown")
                             + "\nLast sampled exit PSS KiB=" + exit.getPss() + ", RSS KiB=" + exit.getRss()
@@ -86,10 +89,16 @@ public final class StartupDiagnostics extends Application {
                             try { failure += "\n" + NativeCrashReport.read(exit.getTraceInputStream()); }
                             catch (java.io.IOException | RuntimeException ignored) { failure += "\nNative trace unavailable."; }
                         }
+                        failure += "\nNative stderr:\n" + readNativeStderr(this);
                     }
                     break;
                 }
             } catch (RuntimeException ignored) { }
+        }
+        String nativeStderr = readNativeStderr(this);
+        if (failure.isEmpty() && previous > 0 && containsNativeFailure(nativeStderr)) {
+            failure = "Native runtime reported a startup failure.\nLast stage: "
+                + p.getString("stage", "unknown") + "\nNative stderr:\n" + nativeStderr;
         }
         // Keep the structural Java trace recorded by the uncaught handler as well as Android's exit reason.
         if (!failure.isEmpty() && p.getLong("java_session", -1) == previous)
@@ -113,6 +122,7 @@ public final class StartupDiagnostics extends Application {
             case ApplicationExitInfo.REASON_ANR: return "not responding";
             case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE: return "initialization failure";
             case ApplicationExitInfo.REASON_LOW_MEMORY: return "low memory";
+            case ApplicationExitInfo.REASON_EXIT_SELF: return "process exit";
             default: return "other";
         }
     }
@@ -145,8 +155,76 @@ public final class StartupDiagnostics extends Application {
             .append("\nRuntime Vulkan: ").append(prefs(c).getString("runtime_vulkan", "not captured"))
             .append("\nVulkan candidates:\n").append(prefs(c).getString("vulkan_candidates", "not captured"))
             .append("\nPrevious failure: ").append(prefs(c).getString("failure", "No failure captured. Android 10 cannot report prior native exit reasons."));
+        out.append("\nLast native stderr:\n").append(nativeStderr);
         appendPreparation(out, c);
         return out.toString();
+    }
+
+    static boolean clearNativeStderr(Context context) {
+        boolean cleared = true;
+        for (java.io.File file : nativeStderrFiles(context)) {
+            if (!file.isFile()) continue;
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(file, false)) {
+                output.getFD().sync();
+            } catch (java.io.IOException error) {
+                android.util.Log.w("StartupDiagnostics", "Could not clear previous native stderr.", error);
+                cleared = false;
+            }
+        }
+        return cleared;
+    }
+
+    private static boolean containsNativeFailure(String stderr) {
+        return stderr.contains("usage: oot3d_native_game")
+            || stderr.contains("oot3d_native_game:")
+            || stderr.contains("failed to mount native demo resources")
+            || stderr.contains("Main OTR file not found");
+    }
+
+    private static String readNativeStderr(Context context) {
+        java.util.ArrayList<java.io.File> candidates = nativeStderrFiles(context);
+        String emptyLog = null;
+        for (java.io.File file : candidates) {
+            if (!file.isFile()) continue;
+            try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+                long length = input.length();
+                int count = (int)Math.min(length, NATIVE_STDERR_LIMIT);
+                byte[] bytes = new byte[count];
+                input.seek(length - count);
+                input.readFully(bytes);
+                String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8)
+                    .replaceAll("[\\p{Cntrl}&&[^\\n\\t\\r]]", "");
+                if (length > count) text = "[Earlier log bytes omitted]\n" + text;
+                if (!text.trim().isEmpty()) return text;
+                emptyLog = "The native stderr log is empty (" + file.getAbsolutePath() + ").";
+            } catch (java.io.IOException error) {
+                emptyLog = "Could not read native stderr log (" + file.getAbsolutePath() + "): "
+                    + error.getClass().getSimpleName();
+            }
+        }
+        return emptyLog == null ? "Native stderr log is unavailable." : emptyLog;
+    }
+
+    private static java.util.ArrayList<java.io.File> nativeStderrFiles(Context context) {
+        java.util.ArrayList<java.io.File> candidates = new java.util.ArrayList<>();
+        java.io.File external = context.getExternalFilesDir(null);
+        if (external != null)
+            candidates.add(new java.io.File(new java.io.File(external, "logs"), "native-stderr.log"));
+        candidates.add(new java.io.File(new java.io.File(context.getFilesDir(), "logs"), "native-stderr.log"));
+        try {
+            candidates.add(new java.io.File(new java.io.File(PreparedGameStorage.root(context), "logs"),
+                "native-stderr.log"));
+        } catch (java.io.IOException ignored) { }
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        java.util.ArrayList<java.io.File> unique = new java.util.ArrayList<>();
+        for (java.io.File file : candidates) {
+            try {
+                if (seen.add(file.getCanonicalPath())) unique.add(file);
+            } catch (java.io.IOException ignored) {
+                if (seen.add(file.getAbsolutePath())) unique.add(file);
+            }
+        }
+        return unique;
     }
 
     private static void appendPreparation(StringBuilder out, Context context) {

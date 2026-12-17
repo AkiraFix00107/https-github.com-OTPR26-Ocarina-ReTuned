@@ -105,7 +105,6 @@ final class PreparedGameStorage {
         setPathArgument(arguments, "--controls-config", new File(root, "config/controls.json"));
         setPathArgument(arguments, "--save-data", new File(root, "saves"));
         setPathArgument(arguments, "--renderer-cache-directory", new File(root, "cache"));
-        setPathArgument(arguments, "--log-directory", new File(root, "logs"));
         setPathArgument(arguments, "--output", new File(root, "logs/native-summary.json"));
         return arguments;
     }
