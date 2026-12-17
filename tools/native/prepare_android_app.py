@@ -72,6 +72,8 @@ def update_android_preparation_kit(assets):
     assets = Path(assets)
     archive = assets / 'preparation-kit.zip'
     metadata_path = assets / 'preparation-kit.json'
+    if not metadata_path.is_file() or not archive.is_file():
+        return
     metadata = json.loads(metadata_path.read_text())
     if metadata.get('format') != 'retuned_preparation_asset_v1':
         raise ValueError('Unsupported preparation asset.')

@@ -86,6 +86,26 @@ class AndroidPreparationTests(unittest.TestCase):
         self.assertIn('Os.setenv("RETUNED_DATA_DIRECTORY", dataRoot, true)', android_app)
         self.assertIn('Os.setenv("RETUNED_RESOURCE_DIRECTORY", dataRoot, true)', android_app)
 
+    def test_android_preparation_kit_update_skips_missing_assets(self):
+        native_path = Path(__file__).resolve().parents[1] / 'native'
+        sys.path.insert(0, str(native_path))
+        try:
+            from prepare_android_app import update_android_preparation_kit
+        finally:
+            sys.path.remove(str(native_path))
+
+        with tempfile.TemporaryDirectory() as directory:
+            assets = Path(directory) / 'assets' / 'retuned'
+            assets.mkdir(parents=True)
+            update_android_preparation_kit(assets)
+            archive = assets / 'preparation-kit.zip'
+            archive.write_bytes(b'kit')
+            update_android_preparation_kit(assets)
+            archive.unlink()
+            (assets / 'preparation-kit.json').write_text('{}')
+            update_android_preparation_kit(assets)
+            self.assertEqual(list(assets.iterdir()), [assets / 'preparation-kit.json'])
+
     def test_retuned_entry_android_constructor_accepts_recovery_modules(self):
         android_path = Path(__file__).resolve().parents[1] / 'native/android'
         sys.path.insert(0, str(android_path))
