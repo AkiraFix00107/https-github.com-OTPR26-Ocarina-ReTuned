@@ -1,11 +1,34 @@
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 from prepare_run import title_target, compile_module, prepare
 from unittest.mock import Mock
 
 
 class AndroidPreparationTests(unittest.TestCase):
+    def test_retuned_entry_android_constructor_accepts_recovery_modules(self):
+        android_path = Path(__file__).resolve().parents[1] / 'native/android'
+        sys.path.insert(0, str(android_path))
+        try:
+            from rom_preparation import AndroidRomSetup
+        finally:
+            sys.path.remove(str(android_path))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            recovered = root / 'recovered.so'
+            private = root / 'private.so'
+            worker = AndroidRomSetup(
+                engine=root / 'engine', ips=root / 'hud.ips', elf=root / 'hud.elf',
+                sdk=root / 'sdk', compiler=root / 'libretuned_clang.so',
+                linker=root / 'libretuned_lld.so', runtime_library=root / 'libc++_shared.so',
+                progress=lambda event: None, cancel=Mock(), profile_root=root / 'userdata',
+                preparation_identity='a' * 64, recovered_module=recovered,
+                private_module=private)
+        self.assertEqual(worker.recovered_module, recovered)
+        self.assertEqual(worker.private_module, private)
+
     def test_android_requires_ndk_and_uses_android_abi(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
