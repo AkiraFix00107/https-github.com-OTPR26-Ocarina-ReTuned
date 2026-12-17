@@ -135,6 +135,7 @@ public final class StartupDiagnostics extends Application {
         a.startActivity(new Intent(a, StartupDiagnosticsActivity.class)); a.finish(); return true;
     }
     static String report(Context c) {
+        String nativeStderr = readNativeStderr(c);
         String version = "unknown";
         try { version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException ignored) { }
         StringBuilder out = new StringBuilder("Ocarina ReTuned startup report\nApp: ").append(version)

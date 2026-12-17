@@ -8,6 +8,14 @@ from unittest.mock import Mock
 
 
 class AndroidPreparationTests(unittest.TestCase):
+    def test_startup_report_reads_stderr_in_report_scope(self):
+        source = (Path(__file__).resolve().parents[1]
+                  / 'native/android/StartupDiagnostics.java').read_text()
+        report = source.split('static String report(Context c) {', 1)[1]
+        report = report.split('static boolean clearNativeStderr', 1)[0]
+        self.assertRegex(report, r'String nativeStderr\s*=\s*readNativeStderr\(c\);')
+        self.assertIn('.append(nativeStderr)', report)
+
     def test_android_profile_rewrites_only_runtime_supported_options(self):
         source = (Path(__file__).resolve().parents[1]
                   / 'native/android/PreparedGameStorage.java').read_text()
