@@ -519,65 +519,74 @@ class RomSetup:
         self.checkpoint('patching', 'Applying the ReTuned HUD and menu integration…')
         image = prepare_reframed_image(engine, work, self.ips, self.elf, self.readelf, asset_receipt['texture_hash_aliases'])
         generated = work / 'title-source'
-        translation_inputs = {p.relative_to(a32).as_posix(): digest(p) for p in a32.rglob('*')
-            if p.is_file() and p.suffix in ('.py', '.json', '.csv') and '__pycache__' not in p.parts}
-        source_key = fingerprint({'format': 'retuned-title-sources-v1', 'runtime': RUNTIME_REVISION,
-            'tools': translation_inputs, 'generator': digest(PROJECT / 'tools/native/generate_title_sources.py'),
-            'shards': getattr(self, 'title_shards', 64), 'strategy': getattr(self, 'title_shard_strategy', 'stable'),
-            'image': {name: digest(image / name) for name in ('code.bin', 'inventory.csv', 'observed-sites.json')}})
-        # Source trees are large enough to evict reusable object files from a
-        # shared LRU. Keep one bounded source generation in a separate pool.
-        source_cache = getattr(self, 'source_cache', self.cache)
-        restored = source_cache.restore(source_key, generated)
-        if not restored and source_cache is not self.cache:
-            restored = self.cache.restore(source_key, generated)
-            if restored and source_cache.store(source_key, {
-                    p.relative_to(generated).as_posix(): p for p in generated.rglob('*') if p.is_file()}):
-                self.cache.discard(source_key)
-        if restored:
-            self.checkpoint('generating', 'Reusing verified native game code from this device…')
+        recovered_library = self.recover_title_module()
+        if recovered_library is not None:
+            generated.mkdir()
         else:
-            if generated.exists():
-                shutil.rmtree(generated)
-            self.checkpoint('translating', 'Translating your game locally. This may take several minutes…')
-            self.run([sys.executable, a32 / 'whole_aot_program.py', '--code', image / 'code.bin',
-                '--inventory', image / 'inventory.csv', '--boundary-audit',
-                a32 / 'upstream/analysis/codebin_callable_boundary_residue_audit_166.csv',
-                '--observed-sites', image / 'observed-sites.json', '--include-instructions',
-                '--executable-size', str(next(s['file_size'] for s in json.loads((image / 'process-manifest.json').read_text())['process']['segments'] if s['name'] == 'text')),
-                '--output', work / 'aot-program.json'])
-            program = json.loads((work / 'aot-program.json').read_text())
-            if any(program['counts'].get(name, 0) for name in ('unclaimed_blocks', 'unresolved_static_edges')):
-                raise SetupError('Translation did not cover the complete game; setup was not activated.')
-            external = json.loads((a32 / 'whole_aot_functions.json').read_text())['external_functions']
-            excluded = {f['entry'] for f in external}
-            functions = [f for f in program['functions'] if f['entry'] not in excluded]
-            write_json(work / 'selection.json', {'format': 'oot3d_whole_aot_function_selection_v1',
-                'selection_mode': 'all_lowerable', 'functions': [{'entry': f['entry'], 'name': f['name'],
-                'reason': 'closed ReTuned native translation'} for f in functions],
-                'external_functions': external, 'performance_exclusions': [], 'selection_conflicts': [], 'closure_groups': []})
-            del program, functions
-            gc.collect()
-            self.run([sys.executable, PROJECT / 'tools/native/generate_title_sources.py', '--engine', engine,
-                '--program', work / 'aot-program.json',
-                '--selection', work / 'selection.json', '--code', image / 'code.bin', '--output', generated,
-                '--observed-sites', image / 'observed-sites.json',
-                '--shards', str(getattr(self, 'title_shards', 64)),
-                '--shard-strategy', getattr(self, 'title_shard_strategy', 'stable')])
-            source_cache.store(source_key, {p.name: p for p in generated.iterdir() if p.suffix in ('.cpp', '.h')})
-        sources = {p.name: digest(p) for p in generated.iterdir() if p.suffix in ('.cpp', '.h')}
-        write_json(generated / 'TITLE_SOURCE_MANIFEST.json', {
-            'format': 'triaevum_translated_title_source_v1', 'private_local_artifact': True,
-            'redistributable': False, 'files': sources})
-        self.checkpoint('compiling', 'Building the native game module…')
-        library = self.compile_title(work, generated)
+            translation_inputs = {p.relative_to(a32).as_posix(): digest(p) for p in a32.rglob('*')
+                if p.is_file() and p.suffix in ('.py', '.json', '.csv') and '__pycache__' not in p.parts}
+            source_key = fingerprint({'format': 'retuned-title-sources-v1', 'runtime': RUNTIME_REVISION,
+                'tools': translation_inputs, 'generator': digest(PROJECT / 'tools/native/generate_title_sources.py'),
+                'shards': getattr(self, 'title_shards', 64), 'strategy': getattr(self, 'title_shard_strategy', 'stable'),
+                'image': {name: digest(image / name) for name in ('code.bin', 'inventory.csv', 'observed-sites.json')}})
+            # Source trees are large enough to evict reusable object files from a
+            # shared LRU. Keep one bounded source generation in a separate pool.
+            source_cache = getattr(self, 'source_cache', self.cache)
+            restored = source_cache.restore(source_key, generated)
+            if not restored and source_cache is not self.cache:
+                restored = self.cache.restore(source_key, generated)
+                if restored and source_cache.store(source_key, {
+                        p.relative_to(generated).as_posix(): p for p in generated.rglob('*') if p.is_file()}):
+                    self.cache.discard(source_key)
+            if restored:
+                self.checkpoint('generating', 'Reusing verified native game code from this device…')
+            else:
+                if generated.exists():
+                    shutil.rmtree(generated)
+                self.checkpoint('translating', 'Translating your game locally. This may take several minutes…')
+                self.run([sys.executable, a32 / 'whole_aot_program.py', '--code', image / 'code.bin',
+                    '--inventory', image / 'inventory.csv', '--boundary-audit',
+                    a32 / 'upstream/analysis/codebin_callable_boundary_residue_audit_166.csv',
+                    '--observed-sites', image / 'observed-sites.json', '--include-instructions',
+                    '--executable-size', str(next(s['file_size'] for s in json.loads((image / 'process-manifest.json').read_text())['process']['segments'] if s['name'] == 'text')),
+                    '--output', work / 'aot-program.json'])
+                program = json.loads((work / 'aot-program.json').read_text())
+                if any(program['counts'].get(name, 0) for name in ('unclaimed_blocks', 'unresolved_static_edges')):
+                    raise SetupError('Translation did not cover the complete game; setup was not activated.')
+                external = json.loads((a32 / 'whole_aot_functions.json').read_text())['external_functions']
+                excluded = {f['entry'] for f in external}
+                functions = [f for f in program['functions'] if f['entry'] not in excluded]
+                write_json(work / 'selection.json', {'format': 'oot3d_whole_aot_function_selection_v1',
+                    'selection_mode': 'all_lowerable', 'functions': [{'entry': f['entry'], 'name': f['name'],
+                    'reason': 'closed ReTuned native translation'} for f in functions],
+                    'external_functions': external, 'performance_exclusions': [], 'selection_conflicts': [], 'closure_groups': []})
+                del program, functions
+                gc.collect()
+                self.run([sys.executable, PROJECT / 'tools/native/generate_title_sources.py', '--engine', engine,
+                    '--program', work / 'aot-program.json',
+                    '--selection', work / 'selection.json', '--code', image / 'code.bin', '--output', generated,
+                    '--observed-sites', image / 'observed-sites.json',
+                    '--shards', str(getattr(self, 'title_shards', 64)),
+                    '--shard-strategy', getattr(self, 'title_shard_strategy', 'stable')])
+                source_cache.store(source_key, {p.name: p for p in generated.iterdir() if p.suffix in ('.cpp', '.h')})
+            sources = {p.name: digest(p) for p in generated.iterdir() if p.suffix in ('.cpp', '.h')}
+            write_json(generated / 'TITLE_SOURCE_MANIFEST.json', {
+                'format': 'triaevum_translated_title_source_v1', 'private_local_artifact': True,
+                'redistributable': False, 'files': sources})
+        self.checkpoint('compiling', 'Reusing the recovered native game module…'
+                        if recovered_library is not None else 'Building the native game module…')
+        library = recovered_library if recovered_library is not None else self.compile_title(work, generated)
         self.checkpoint('verifying', 'Verifying the native module before activating setup…')
-        self.verify_title(library)
+        if recovered_library is None:
+            self.verify_title(library)
         stage = work / 'installation'
         stage.mkdir()
         for source, name in ((work / 'canonical-code.bin', 'canonical-code.bin'), (image / 'code.bin', 'code.bin'), (inputs / 'exheader.bin', 'exheader.bin'),
                              (work / 'romfs.bin', 'romfs.bin'), (library, library.name)):
-            shutil.move(source, stage / name)
+            if recovered_library is not None and Path(source) == Path(library):
+                shutil.copyfile(source, stage / name)
+            else:
+                shutil.move(source, stage / name)
         installation_id = uuid.uuid4().hex
         final = root / 'installations' / installation_id
         manifest = json.loads((image / 'process-manifest.json').read_text())
@@ -706,6 +715,9 @@ class RomSetup:
         extension = '.dylib' if sys.platform == 'darwin' else '.dll' if os.name == 'nt' else '.so'
         library = build / ('triaevum_title_aot' + extension)
         return library
+
+    def recover_title_module(self):
+        return None
 
     def verify_title(self, library):
         self.run([self.host, '--verify-title-plugin', library])

@@ -74,17 +74,27 @@ final class PreparedGameStorage {
     }
 
     private static File stageTitlePlugin(Context context, File source) throws IOException {
+        return stageModule(context, source, "title-plugin.so");
+    }
+
+    static File stagePreparationModule(Context context, File source) throws IOException {
+        if (!"triaevum_title_aot.so".equals(source.getName()))
+            throw new IOException("The recovered native game module has an invalid name.");
+        return stageModule(context, source, "preparation-title.so");
+    }
+
+    private static File stageModule(Context context, File source, String targetName) throws IOException {
         if (Files.isSymbolicLink(source.toPath()))
             throw new IOException("The prepared native game module is invalid.");
         source = source.getCanonicalFile();
-        if (!source.isFile())
+        if (!source.isFile() || source.length() == 0)
             throw new IOException("The prepared native game module is unavailable.");
         String sourceDigest = sha256(source);
         File directory = new File(context.getFilesDir(), "native-runtime");
         if (!directory.isDirectory() && !directory.mkdirs())
             throw new IOException("Cannot create the native module loader cache.");
-        File target = new File(directory, "title-plugin.so");
-        File identityFile = new File(directory, "title-plugin.source");
+        File target = new File(directory, targetName);
+        File identityFile = new File(directory, targetName.substring(0, targetName.length() - 3) + ".source");
         String identity = source.getPath() + "\n" + sourceDigest;
         if (target.isFile() && target.length() == source.length() && identityFile.isFile() &&
                 identity.equals(new String(Files.readAllBytes(identityFile.toPath()), StandardCharsets.UTF_8)) &&

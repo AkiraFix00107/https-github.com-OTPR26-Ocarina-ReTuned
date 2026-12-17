@@ -148,6 +148,7 @@ public final class RomPreparationService extends Service {
 
     private void prepareRandomizer(File job) {
         cancelFile = new File(job, "cancel");
+        File privateModule = new File(new File(getFilesDir(), "native-runtime"), "randomizer-title.so");
         try {
             PreparedGameStorage.migrateLegacy(this);
             File root = PreparedGameStorage.root(this);
@@ -158,7 +159,8 @@ public final class RomPreparationService extends Service {
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
                 Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare_randomizer",
                     kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir,
-                    new File(root, "randomizer").getAbsolutePath(), job.getAbsolutePath(), this);
+                    new File(root, "randomizer").getAbsolutePath(), job.getAbsolutePath(), this,
+                    privateModule.getAbsolutePath());
                 progress("complete", "Randomizer is ready.");
             }
         } catch (Exception error) {
@@ -166,6 +168,8 @@ public final class RomPreparationService extends Service {
             if (cancelFile.exists()) progress("cancelled", "Randomizer preparation cancelled.");
             else progress("error", "Randomizer preparation could not finish. See the preparation log.");
         } finally {
+            privateModule.delete();
+            new File(privateModule.getParentFile(), "randomizer-title.so.partial").delete();
             finishWorker();
         }
     }
@@ -183,6 +187,8 @@ public final class RomPreparationService extends Service {
 
     private void prepare(String selected, boolean reuseInputs) {
         File input = null;
+        File recoveredModule = null;
+        File privateModule = new File(new File(getFilesDir(), "native-runtime"), "preparation-title.so");
         try {
             PreparedGameStorage.migrateLegacy(this);
             File root = PreparedGameStorage.root(this);
@@ -192,8 +198,9 @@ public final class RomPreparationService extends Service {
                 if (selected == null && !reuseInputs) throw new IOException("Choose your ROM to begin setup.");
                 File userdata = root;
                 if (!internal.isDirectory() && !internal.mkdirs()) throw new IOException("Cannot create game data directory.");
-                File[] partials = internal.listFiles((directory, name) -> name.startsWith(".rom-setup-"));
-                if (partials != null) for (File partial : partials) PreparationKit.deleteTree(partial);
+                recoveredModule = findReusableTitleModule(internal);
+                if (recoveredModule != null)
+                    PreparedGameStorage.stagePreparationModule(this, recoveredModule);
                 new File(internal, ".rom-setup.lock").delete();
                 cancelFile = new File(internal, "cancel-request"); cancelFile.delete();
                 if (cancelRequested.get()) new FileOutputStream(cancelFile).close();
@@ -232,13 +239,19 @@ public final class RomPreparationService extends Service {
                 }
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
                 Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare",
-                    kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir, reuseInputs ? "" : input.getAbsolutePath(),
-                    internal.getAbsolutePath(), userdata.getAbsolutePath(), cancelFile.getAbsolutePath(), PreparationUpdate.expected(this), this);
+                    kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir,
+                    reuseInputs ? "" : input.getAbsolutePath(), internal.getAbsolutePath(),
+                    userdata.getAbsolutePath(), cancelFile.getAbsolutePath(),
+                    PreparationUpdate.expected(this), this,
+                    recoveredModule == null ? "" : recoveredModule.getAbsolutePath(),
+                    privateModule.getAbsolutePath());
             }
         } catch (Exception error) {
             android.util.Log.e("ReTunedSetup", "Local preparation failed", error);
             progress("error", error.getMessage() == null ? "Setup could not finish. Please choose your ROM and try again." : error.getMessage());
         } finally {
+            privateModule.delete();
+            new File(privateModule.getParentFile(), "preparation-title.source").delete();
             if (input != null) input.delete();
             if (selected != null) {
                 try { getContentResolver().releasePersistableUriPermission(Uri.parse(selected), Intent.FLAG_GRANT_READ_URI_PERMISSION); }
@@ -246,6 +259,38 @@ public final class RomPreparationService extends Service {
             }
             finishWorker();
         }
+    }
+
+    private File findReusableTitleModule(File internal) throws IOException {
+        java.util.ArrayList<File> candidates = new java.util.ArrayList<>();
+        File[] partials = internal.listFiles((directory, name) -> name.startsWith(".rom-setup-"));
+        if (partials == null) throw new IOException("Cannot inspect interrupted ROM preparation files.");
+        java.util.Arrays.sort(partials, java.util.Comparator.comparingLong(File::lastModified).reversed());
+        for (File partial : partials) {
+            if (java.nio.file.Files.isSymbolicLink(partial.toPath()) || !partial.isDirectory()) continue;
+            File build = new File(partial, "build");
+            if (!java.nio.file.Files.isSymbolicLink(build.toPath()))
+                candidates.add(new File(build, "triaevum_title_aot.so"));
+        }
+        candidates.add(new File(internal, "triaevum_title_aot.so"));
+
+        File installations = new File(internal, "installations");
+        if (installations.exists()) {
+            if (java.nio.file.Files.isSymbolicLink(installations.toPath()) || !installations.isDirectory())
+                throw new IOException("Prepared game installations are invalid.");
+            File[] installed = installations.listFiles();
+            if (installed == null) throw new IOException("Cannot inspect prepared game installations.");
+            for (File installation : installed) {
+                if (!java.nio.file.Files.isSymbolicLink(installation.toPath()) && installation.isDirectory())
+                    candidates.add(new File(installation, "triaevum_title_aot.so"));
+            }
+        }
+        for (File candidate : candidates) {
+            if (!java.nio.file.Files.isSymbolicLink(candidate.toPath()) &&
+                    candidate.isFile() && candidate.length() > 0)
+                return candidate;
+        }
+        return null;
     }
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {

@@ -1,11 +1,13 @@
 """Bounded Android compilation, cancellation, and deterministic linking."""
 import importlib.util
+import io
 import os
 import sys
 from pathlib import Path
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -205,6 +207,57 @@ class AndroidPreparationCache(unittest.TestCase):
             worker.compile_title(root, generated)
             self.assertEqual(len(worker.launched), 1)
             self.assertEqual(worker.compilation_statistics['reused_units'] + len(worker.launched), 8)
+
+
+class AndroidRecoveredModule(unittest.TestCase):
+    def worker(self, root, module):
+        return android.AndroidRomSetup(
+            sdk=root / 'sdk', engine=root / 'engine', compiler=root / 'compiler',
+            linker=root / 'linker', runtime_library=root / 'runtime', ips=root / 'hud.ips',
+            elf=root / 'hud.elf', recovered_module=module,
+            private_module=root / 'private' / 'preparation-title.so')
+
+    def valid_handle(self):
+        class Query:
+            def __call__(self, version):
+                if version == 1:
+                    return None
+                return SimpleNamespace(contents=SimpleNamespace(
+                    abi=2, size=android.ctypes.sizeof(self.restype._type_),
+                    memory_visibility=3, entry_count=1,
+                    entries=1, execute=1, active=1, observable_exit=1))
+        return SimpleNamespace(triaevum_title_whole_aot_query=Query())
+
+    def test_module_is_loaded_only_from_private_storage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / '.rom-setup-old' / 'build' / 'triaevum_title_aot.so'
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b'compiled module')
+            worker = self.worker(root, source)
+            worker.private_module.parent.mkdir(parents=True)
+            worker.private_module.write_bytes(source.read_bytes())
+            worker.log = io.StringIO()
+            with patch.object(android.ctypes, 'CDLL', return_value=self.valid_handle()) as load:
+                self.assertEqual(worker.recover_title_module(), source)
+            self.assertEqual(load.call_args.args[0], str(root / 'private/preparation-title.so'))
+            self.assertEqual((root / 'private/preparation-title.so').read_bytes(), source.read_bytes())
+            self.assertEqual(worker.compilation_statistics, {})
+
+    def test_invalid_recovered_module_falls_back_to_normal_build(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'triaevum_title_aot.so'
+            source.write_bytes(b'invalid module')
+            worker = self.worker(root, source)
+            worker.private_module.parent.mkdir(parents=True)
+            worker.private_module.write_bytes(source.read_bytes())
+            worker.log = io.StringIO()
+            with patch.object(android.ctypes, 'CDLL', side_effect=OSError('invalid ELF')):
+                self.assertIsNone(worker.recover_title_module())
+            self.assertIsNone(worker.recovered_module)
+            self.assertIn('rebuilding it', worker.log.getvalue())
+
 
 class PreparationActivity(unittest.TestCase):
     def test_process_counters_and_missing_process(self):

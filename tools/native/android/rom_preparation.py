@@ -11,6 +11,7 @@ import gc
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import threading
 import time
@@ -77,11 +78,15 @@ class CompilationCancellation:
 class AndroidRomSetup(RomSetup):
     def __init__(self, *, sdk, compiler, linker, runtime_library, **options):
         requested = options.pop('jobs', 4)
+        recovered_module = options.pop('recovered_module', None)
+        private_module = options.pop('private_module', None)
         super().__init__(host=compiler, readelf='unused', jobs=requested, **options)
         self.sdk = Path(sdk).resolve()
         self.compiler = Path(compiler).resolve()
         self.linker = Path(linker).resolve()
         self.runtime_library = Path(runtime_library).resolve()
+        self.recovered_module = Path(recovered_module) if recovered_module else None
+        self.private_module = Path(private_module) if private_module else None
         self.environment['LD_LIBRARY_PATH'] = str(self.sdk / 'compiler-libraries')
         self.title_shards = 64
         self.title_shard_strategy = 'retuned-update'
@@ -249,6 +254,18 @@ class AndroidRomSetup(RomSetup):
             except OSError:
                 pass
 
+    def recover_title_module(self):
+        library = self.recovered_module
+        if library is None:
+            return None
+        try:
+            self.verify_title(self.private_module)
+        except SetupError as error:
+            self.log.write(f'Recovered module could not be reused; rebuilding it: {error}\n')
+            self.recovered_module = None
+            return None
+        return library
+
     def compile_title(self, work, generated):
         build = work / 'build'
         build.mkdir()
@@ -358,13 +375,35 @@ class AndroidRomSetup(RomSetup):
         return library
 
     def verify_title(self, library):
+        library = Path(library)
+        if not library.is_file() or library.stat().st_size == 0:
+            raise SetupError('The generated game module is empty or unavailable.')
+        if self.private_module is None:
+            raise SetupError('The private Android module loading path is unavailable.')
+        self.private_module.parent.mkdir(parents=True, exist_ok=True)
+        if library.resolve() != self.private_module.resolve():
+            temporary = self.private_module.with_name(self.private_module.name + '.partial')
+            try:
+                shutil.copyfile(library, temporary)
+                os.replace(temporary, self.private_module)
+            finally:
+                temporary.unlink(missing_ok=True)
+        if not self.private_module.is_file() or self.private_module.stat().st_size == 0:
+            raise SetupError('The private native game module copy is empty or unavailable.')
+        identity = (str(library.resolve()), digest(self.private_module))
+        if getattr(self, '_verified_module_identity', None) == identity:
+            return
+
         class Program(ctypes.Structure):
             _fields_ = [('abi', ctypes.c_uint32), ('size', ctypes.c_uint32),
                 ('entries', ctypes.c_void_p), ('entry_count', ctypes.c_size_t),
                 ('execute', ctypes.c_void_p), ('active', ctypes.c_void_p),
                 ('observable_exit', ctypes.c_void_p), ('memory_visibility', ctypes.c_uint32)]
-        handle = ctypes.CDLL(str(library), mode=ctypes.RTLD_LOCAL)
-        query = handle.triaevum_title_whole_aot_query
+        try:
+            handle = ctypes.CDLL(str(self.private_module), mode=ctypes.RTLD_LOCAL)
+            query = handle.triaevum_title_whole_aot_query
+        except (OSError, AttributeError) as error:
+            raise SetupError('The native game module could not be loaded from private app storage.') from error
         query.argtypes = [ctypes.c_uint32]
         query.restype = ctypes.POINTER(Program)
         result = query(2)
@@ -380,5 +419,6 @@ class AndroidRomSetup(RomSetup):
         # Keep this local module alive through activation; gameplay reuses the
         # same immutable file. The global host/plugin selection is not changed.
         self.verified_module = handle
+        self._verified_module_identity = identity
         if getattr(self, 'module_cache_key', None) is not None:
             self.cache.store(self.module_cache_key, {library.name: library})
