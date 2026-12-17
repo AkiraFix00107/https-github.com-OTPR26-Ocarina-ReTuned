@@ -38,7 +38,7 @@ inline TextureBudgets SelectMobileTextureBudgets(uint64_t physical, uint64_t pro
 inline TextureBudgets SelectAndroidTextureBudgets(uint64_t physical, uint64_t available) {
     // High-memory Android devices can retain full-size replacement atlases.
     // Bound the combined CPU/GPU caches by both RAM and current headroom.
-    if (physical < 6 * GiB) return SelectMobileTextureBudgets(physical, 0);
+    if (physical < 6 * GiB) return {48 * MiB, 96 * MiB};
     uint64_t total = std::min(physical / 4, 4 * GiB);
     if (available != std::numeric_limits<uint64_t>::max())
         total = std::min(total, available / 3);
@@ -55,7 +55,9 @@ inline TextureBudgets SelectDesktopTextureBudgets(uint64_t physical, uint64_t av
     return {total / 2, total / 2};
 }
 inline uint64_t TextureDecodeLimit(uint64_t decodedBudget, bool interfaceTexture) {
-    return interfaceTexture ? decodedBudget : decodedBudget - 64 * MiB;
+    if (interfaceTexture) return decodedBudget;
+    const uint64_t reserve = decodedBudget >= 64 * MiB ? 64 * MiB : decodedBudget / 4;
+    return decodedBudget - reserve;
 }
 inline std::atomic<bool> AndroidAdaptiveTextureMemory{true};
 inline void SetAdaptiveTextureMemory(bool enabled) {
@@ -161,8 +163,10 @@ inline void RefreshTextureMemoryBudget(uint64_t frame) {
         state.Uploaded.store(std::min(state.Uploaded.load(), 256 * MiB));
         return;
 #endif
-        state.Decoded.store(std::min(state.Decoded.load(), 96 * MiB));
-        state.Uploaded.store(std::min(state.Uploaded.load(), 192 * MiB));
+        const uint64_t decodedLimit = memory.Physical < 6 * GiB ? 48 * MiB : 96 * MiB;
+        const uint64_t uploadedLimit = memory.Physical < 6 * GiB ? 96 * MiB : 192 * MiB;
+        state.Decoded.store(std::min(state.Decoded.load(), decodedLimit));
+        state.Uploaded.store(std::min(state.Uploaded.load(), uploadedLimit));
     }
 }
 inline bool HasTextureAllocationHeadroom(uint64_t requested) {

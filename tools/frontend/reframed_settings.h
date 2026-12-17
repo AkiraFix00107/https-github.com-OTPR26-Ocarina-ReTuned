@@ -259,19 +259,19 @@ class Panel final:public Fast::Oot3d::GraphicsSettingsPanelTab {
         ImGui::BeginDisabled(!settings.Ready());
         auto combo=[&](size_t index,const char* label,const char* choices,const char* help){
             int value=settings.Value(index);
-            if(index==2){bool enabled=value==0;if(Toggle("Motion aiming",&enabled))settings.Set(index,enabled?0:1);ImGui::Spacing();return;}
+            if(index==2){bool enabled=value==0;if(Toggle("Apuntado por movimiento",&enabled))settings.Set(index,enabled?0:1);ImGui::Spacing();return;}
             ImGui::TextUnformatted(label);ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,ImGui::GetFontSize()*24));
             ImGui::PushID(static_cast<int>(index));
             if(ImGui::Combo("##value",&value,choices))settings.Set(index,value);
             ImGui::PopID();ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));ImGui::TextWrapped("%s",help);ImGui::PopStyleColor();ImGui::Spacing();
         };
         if(mPage=="Camera") {
-            combo(4,"Camera distance","75%\0 87.5%\0 100%\0 112.5%\0 125%\0 137.5%\0 150%\0","Exploration camera; walls still limit distance.");
+            combo(4,"Distancia de cámara","75%\0 87.5%\0 100%\0 112.5%\0 125%\0 137.5%\0 150%\0","Cámara de exploración; las paredes siguen limitando la distancia.");
         }else if(mPage=="Reframed controls") {
-            combo(0,"Targeting mode","Hold\0Switch\0","Choose how targeting stays active.");
-            combo(1,"First-person camera","Normal\0Inverted\0","Vertical controls for looking and aiming.");
-            combo(2,"Motion control","On\0Off\0","Motion aiming when a supported device supplies it.");
-            combo(5,"Free-camera inversion","Normal\0Invert X\0Invert Y\0Invert both\0","Right-stick exploration camera.");
+            combo(0,"Modo de fijación","Mantener\0Alternar\0","Elige cómo se mantiene activa la fijación.");
+            combo(1,"Cámara en primera persona","Normal\0Invertida\0","Controles verticales para mirar y apuntar.");
+            combo(2,"Control por movimiento","Activado\0Desactivado\0","Apuntado por movimiento si el dispositivo es compatible.");
+            combo(5,"Invertir cámara libre","Normal\0Invertir X\0Invertir Y\0Invertir ambos\0","Cámara de exploración con el stick derecho.");
         }else if(mPage=="HUD") {
             int preset=settings.HudPreset();
             ImGui::TextUnformatted("Perfil de HUD");
@@ -283,27 +283,27 @@ class Panel final:public Fast::Oot3d::GraphicsSettingsPanelTab {
                 ImGui::TextWrapped("Remake: Ocarina a la izquierda, Navi a la derecha, Objeto I arriba y Objeto II abajo. La espada usa Y; el objeto de Y usa B. Al elegirlo, el salto manual pasa a X y el objeto de X se mueve a ZR. Puedes cambiar el salto manual en Comodidad.");
             else ImGui::TextWrapped("Actualiza la preparación del juego para activar los perfiles de HUD.");
             ImGui::Spacing();
-            combo(3,"HUD size","Hidden\0 75%\0 100%\0 125%\0","Changes gameplay HUD size independently of this menu.");
+            combo(3,"Tamaño del HUD","Oculto\0 75%\0 100%\0 125%\0","Cambia el tamaño del HUD del juego sin afectar a este menú.");
             ImGui::BeginDisabled(!settings.HasGroupSizes());
             for(size_t group=0;group<2;++group) {
                 int selected=(settings.GroupSize(group)-50)/25;
                 ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,ImGui::GetFontSize()*16));
-                if(ImGui::Combo(group==0?"D-pad size":"Action-button size",&selected,
-                    "50%\0 75%\0 100% (default)\0 125%\0"))
+                if(ImGui::Combo(group==0?"Tamaño de la cruceta":"Tamaño de los botones de acción",&selected,
+                    "50%\0 75%\0 100% (predeterminado)\0 125%\0"))
                     settings.SetGroupSize(group,50+selected*25);
             }
             ImGui::EndDisabled();
             ImGui::TextWrapped("Ajusta cada grupo además del tamaño del HUD. Los botones de acción incluyen ZR. El tamaño de los controles táctiles se configura por separado.");
             if(!settings.HasGroupSizes())ImGui::TextWrapped("Actualiza la preparación del juego para configurar tamaños individuales del HUD.");
         }else if(mPage=="Quality of life") {
-            combo(6,"Movement speed","Normal\0+10%\0+20%\0","Walking and running; other actions stay normal.");
-            combo(7,"Roll speed","Normal\0+10%\0+20%\0","Increases roll speed and distance.");
-            combo(8,"Roll recovery","Normal\0-10%\0-20%\0","Shortens the final recovery of a forward roll.");
+            combo(6,"Velocidad de movimiento","Normal\0+10%\0+20%\0","Caminar y correr; las demás acciones mantienen su velocidad.");
+            combo(7,"Velocidad de voltereta","Normal\0+10%\0+20%\0","Aumenta la velocidad y la distancia de la voltereta.");
+            combo(8,"Recuperación de voltereta","Normal\0-10%\0-20%\0","Acorta la recuperación final de una voltereta hacia delante.");
             if(settings.HasManualJump()) {
                 int jump=settings.ManualJump();
                 ImGui::TextUnformatted("Salto manual");
                 ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,ImGui::GetFontSize()*24));
-                if(ImGui::Combo("##manual_jump",&jump,"Off\0ZR\0X\0"))settings.SetManualJump(jump);
+                if(ImGui::Combo("##manual_jump",&jump,"Desactivado\0ZR\0X\0"))settings.SetManualJump(jump);
                 ImGui::TextWrapped("Salta desde el suelo, tanto quieto como en movimiento. Al elegir X, el objeto equipado se mueve a ZR.");
             }
         }

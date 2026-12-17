@@ -32,6 +32,11 @@ inline GameplayExtent GameplayResolution(uint32_t width, uint32_t height, float 
     return {std::max(1U, uint32_t(std::lround(width * scale))),
             std::max(1U, uint32_t(std::lround(height * scale)))};
 }
+#if defined(__ANDROID__)
+inline GameplayExtent AndroidNativeSceneResolution(float scale) {
+    return GameplayResolution(400U, 240U, scale);
+}
+#endif
 inline float GameplayScaleForHeight(uint32_t height, uint32_t outputHeight) {
     return outputHeight ? GameplayScale(float(height) / outputHeight) : 1.f;
 }

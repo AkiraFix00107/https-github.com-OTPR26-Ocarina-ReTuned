@@ -104,7 +104,10 @@ final class PreparedGameStorage {
         setPathArgument(arguments, "--config", new File(root, "config/native-game.json"));
         setPathArgument(arguments, "--controls-config", new File(root, "config/controls.json"));
         setPathArgument(arguments, "--save-data", new File(root, "saves"));
-        setPathArgument(arguments, "--renderer-cache-directory", new File(root, "cache"));
+        File rendererCache = new File(root, "cache");
+        if (!rendererCache.isDirectory() && !rendererCache.mkdirs())
+            throw new IOException("Cannot create the renderer cache directory.");
+        setPathArgument(arguments, "--renderer-cache-directory", rendererCache);
         setPathArgument(arguments, "--output", new File(root, "logs/native-summary.json"));
         return arguments;
     }

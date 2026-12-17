@@ -21,10 +21,78 @@ def _apply_patch(root, patch):
         raise ValueError('Android low-end patch context changed: ' + check.stderr.strip())
 
 
+def _edit_runtime(path, before, after, description):
+    source = path.read_text()
+    if after in source:
+        return
+    if source.count(before) != 1:
+        raise ValueError('Android low-end ' + description + ' context changed: ' + str(path))
+    path.write_text(source.replace(before, after, 1))
+
+
+def _apply_low_end_shader_fallback(root):
+    runtime = root / 'runtime/three_ds_recomp/src/fast'
+    lifecycle = runtime / 'backends/gfx_vulkan_lifecycle.cpp'
+    _edit_runtime(
+        lifecycle,
+        '    if ((mNativePicaPreparationMode == NativePicaPreparationMode::Hybrid ||\n'
+        '         mNativePicaPreparationMode == NativePicaPreparationMode::Uber) &&\n'
+        '        (!mGraphicsPipelineLibrariesEnabled || !mNriPicaPipelineBridge.OwnedDrawsEnabled())) {\n'
+        '        // No prepared parts to link: specialized programs complete instead.\n'
+        '        mNativePicaPreparationMode = NativePicaPreparationMode::Complete;\n'
+        '    }\n',
+        '#if defined(__ANDROID__)\n'
+        '    mNativePicaPreparationMode = NativePicaPreparationMode::Uber;\n'
+        '#else\n'
+        '    if ((mNativePicaPreparationMode == NativePicaPreparationMode::Hybrid ||\n'
+        '         mNativePicaPreparationMode == NativePicaPreparationMode::Uber) &&\n'
+        '        (!mGraphicsPipelineLibrariesEnabled || !mNriPicaPipelineBridge.OwnedDrawsEnabled())) {\n'
+        '        // No prepared parts to link: specialized programs complete instead.\n'
+        '        mNativePicaPreparationMode = NativePicaPreparationMode::Complete;\n'
+        '    }\n'
+        '#endif\n',
+        'shader fallback mode')
+
+    draw = runtime / 'backends/gfx_vulkan_pica_draw.cpp'
+    _edit_runtime(
+        draw,
+        '                        NativePicaPipelineAcquisition::Libraries);\n',
+        '#if defined(__ANDROID__)\n'
+        '                        backgroundAcquisition);\n'
+        '#else\n'
+        '                        NativePicaPipelineAcquisition::Libraries);\n'
+        '#endif\n',
+        'uber pipeline fallback')
+    _edit_runtime(
+        draw,
+        '        if (selectedPipeline == nullptr) {\n'
+        '            const auto completionStart = std::chrono::steady_clock::now();\n'
+        '            AdoptNativePicaProgram(shaderIt->second, true);\n',
+        '        if (selectedPipeline == nullptr) {\n'
+        '#if defined(__ANDROID__)\n'
+        '            if (mNativePicaPreparationMode == NativePicaPreparationMode::Uber)\n'
+        '                return true;\n'
+        '#endif\n'
+        '            const auto completionStart = std::chrono::steady_clock::now();\n'
+        '            AdoptNativePicaProgram(shaderIt->second, true);\n',
+        'nonblocking shader preparation')
+    _edit_runtime(
+        draw,
+        '                    if (mNriPicaPipelineBridge.OwnedPipelineReady(uberPipeline.Id)) {\n',
+        '#if defined(__ANDROID__)\n'
+        '                    if (mNriPicaPipelineBridge.OwnedPipelineReady(uberPipeline.Id) ||\n'
+        '                        uberPipeline.Vulkan != VK_NULL_HANDLE) {\n'
+        '#else\n'
+        '                    if (mNriPicaPipelineBridge.OwnedPipelineReady(uberPipeline.Id)) {\n'
+        '#endif\n',
+        'native uber pipeline selection')
+
+
 def apply(root):
     root = Path(root)
     patch = Path(__file__).parent / 'upstream/triaevum_android_low_end.patch'
     _apply_patch(root, patch)
+    _apply_low_end_shader_fallback(root)
 
     runtime = root / 'runtime/three_ds_recomp'
     graphics_defaults = (runtime / 'include/fast/oot3d/graphics_settings.h').read_text()

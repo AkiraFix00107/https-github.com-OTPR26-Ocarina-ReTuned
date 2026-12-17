@@ -18,6 +18,36 @@ def apply(engine):
 
     policy = include / 'render_resolution_policy.h'
     add_header(policy)
+    text = policy.read_text()
+    native_target = (
+        '    RenderExtent base = guestExtent;\n'
+        '    if (IsNativeTopScreenTarget(guestExtent) &&\n'
+        '        outputExtent.Width != 0U && outputExtent.Height != 0U) {\n'
+        '        // Stored rotated: physical X spans the output\'s height.\n'
+        '        base = {outputExtent.Height * (NativeTopScreenAtPresentedDensity(outputExtent) ? 1U : 2U),\n'
+        '                outputExtent.Width};\n'
+        '    }\n'
+        '    return ScaleRenderExtent(base, internalScale);')
+    native_target_mobile = (
+        '    RenderExtent base = guestExtent;\n'
+        '#if defined(__ANDROID__)\n'
+        '    if (IsNativeTopScreenTarget(guestExtent)) {\n'
+        '        const auto native = RetunedFrontend::AndroidNativeSceneResolution(internalScale);\n'
+        '        return {native.Width, native.Height};\n'
+        '    }\n'
+        '#else\n'
+        '    if (IsNativeTopScreenTarget(guestExtent) &&\n'
+        '        outputExtent.Width != 0U && outputExtent.Height != 0U) {\n'
+        '        // Stored rotated: physical X spans the output\'s height.\n'
+        '        base = {outputExtent.Height * (NativeTopScreenAtPresentedDensity(outputExtent) ? 1U : 2U),\n'
+        '                outputExtent.Width};\n'
+        '    }\n'
+        '#endif\n'
+        '    return ScaleRenderExtent(base, internalScale);')
+    if native_target_mobile not in text:
+        if text.count(native_target) != 1:
+            raise ValueError('Native Android render-target context changed: ' + str(policy))
+        policy.write_text(text.replace(native_target, native_target_mobile, 1))
     def replace_scale(path, before, after, android_profile):
         text = path.read_text()
         if after in text:
@@ -52,6 +82,16 @@ def apply(engine):
         text = marker + '\n' + text
     if '"Resolución de juego"' not in text:
         start = text.index('    if (!mRenderScaleEditing)')
-        end = text.index('    if(!RetunedFrontend::MobileSettingsPlatform())changed |= ImGui::Checkbox("VSync"', start)
+        end_markers = (
+            '    if(!RetunedFrontend::MobileSettingsPlatform())changed |= ImGui::Checkbox("VSync"',
+            '    if(!RetunedFrontend::MobileSettingsPlatform())changed |= ImGui::Checkbox("Sincronización vertical (VSync)"',
+            '    changed |= ImGui::Checkbox("VSync"',
+            '    changed |= ImGui::Checkbox("Sincronización vertical (VSync)"',
+        )
+        ends = [text.find(marker, start) for marker in end_markers]
+        ends = [index for index in ends if index >= 0]
+        if len(ends) != 1:
+            raise ValueError('Render-scale display-panel context changed: ' + str(display))
+        end = ends[0]
         text = text[:start] + (source / 'render_resolution.cpp.inc').read_text() + '\n' + text[end:]
     display.write_text(text)

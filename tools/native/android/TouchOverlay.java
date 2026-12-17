@@ -53,7 +53,7 @@ public final class TouchOverlay extends View {
         layoutEditing=true;
         selected="";
         layoutControls();invalidate();
-        announceForAccessibility("Drag controls to move them, or pinch to resize. Save, Cancel, and Reset are at the top.");
+        announceForAccessibility("Arrastra los controles para moverlos o pellizca para cambiar su tamaño. Guardar, Cancelar y Restablecer están arriba.");
     }
     public boolean cancelEditing() {
         if(!layoutEditing)return false;
@@ -175,19 +175,29 @@ public final class TouchOverlay extends View {
             if(c.shape==2||c.shape==0)canvas.drawOval(b,paint);
             else canvas.drawRoundRect(b,8*unit,8*unit,paint);
             paint.setStyle(Paint.Style.FILL);
-            String name=key(c);if(name.equals("visibility"))name="Eye";if(name.equals("dpad"))name="D-pad";if(name.length()==1||name.equals("zl")||name.equals("zr"))name=name.toUpperCase(java.util.Locale.ROOT);
+            String name=key(c);
+            switch(name) {
+            case "visibility":name="Visibilidad";break;
+            case "dpad":name="Cruceta";break;
+            case "move":name="Mover";break;
+            case "look":name="Mirar";break;
+            case "settings":name="Ajustes";break;
+            case "start":name="Inicio";break;
+            case "map":name="Mapa";break;
+            default:if(name.length()==1||name.equals("zl")||name.equals("zr"))name=name.toUpperCase(java.util.Locale.ROOT);
+            }
             if(key(c).equals(selected))name+=" "+Math.round(individualSizes[sizeIndex(c)]*100)+"%";
             canvas.drawText(name,b.centerX(),b.centerY()-(paint.ascent()+paint.descent())/2,paint);
         }
         float width=82*unit,gap=8*unit,x=getWidth()/2-(3*width+2*gap)/2,y=top;
-        String[] labels={"Save","Cancel","Reset"};
+        String[] labels={"Guardar","Cancelar","Restablecer"};
         for(int i=0;i<3;i++) {
             RectF b=editButtons[i];b.set(x+i*(width+gap),y,x+i*(width+gap)+width,y+34*unit);
             paint.setColor(0xff253746);canvas.drawRoundRect(b,6*unit,6*unit,paint);
             paint.setColor(0xffffffff);canvas.drawText(labels[i],b.centerX(),b.centerY()-(paint.ascent()+paint.descent())/2,paint);
         }
         paint.setTextSize(12*unit);paint.setColor(0xffffffff);
-        canvas.drawText((dual?"Dual-screen":"Single-screen")+" layout · Drag to move · Pinch to resize",getWidth()/2,y+55*unit,paint);
+        canvas.drawText((dual?"Diseño de dos pantallas":"Diseño de una pantalla")+" · Arrastra para mover · Pellizca para cambiar tamaño",getWidth()/2,y+55*unit,paint);
     }
     private float controlSize=1;
     private float unit=1, left=0, right=0, bottom=0, top=0;
@@ -239,7 +249,7 @@ public final class TouchOverlay extends View {
     }
     public TouchOverlay(Context context) {
         super(context);controllerMotion=new ControllerMotion(context);java.util.Arrays.fill(individualSizes,1);cross=image("cross");crossItems=image("cross_items");setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        setFocusable(false);setDefaultFocusHighlightEnabled(false);setContentDescription("Touch controller");
+        setFocusable(false);setDefaultFocusHighlightEnabled(false);setContentDescription("Controles táctiles");
         try{displayMetrics(getResources().getDisplayMetrics().density,getResources().getDisplayMetrics().heightPixels);}catch(UnsatisfiedLinkError ignored){}
     }
     public void cancelInputs() {

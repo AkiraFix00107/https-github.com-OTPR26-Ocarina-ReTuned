@@ -35,7 +35,8 @@ int main() {
     budget=SelectAndroidTextureBudgets(16*GiB,3*GiB);
     assert(budget.Decoded+budget.Uploaded==GiB);
     budget=SelectAndroidTextureBudgets(4*GiB,3*GiB);
-    assert(budget.Decoded==128*MiB && budget.Uploaded==256*MiB);
+    assert(budget.Decoded==48*MiB && budget.Uploaded==96*MiB);
+    assert(TextureDecodeLimit(budget.Decoded,false)==36*MiB);
     budget=SelectAndroidTextureBudgets(16*GiB,256*MiB);
     assert(budget.Decoded==96*MiB && budget.Uploaded==192*MiB);
     budget=SelectAndroidTextureBudgets(64*GiB,UINT64_MAX);

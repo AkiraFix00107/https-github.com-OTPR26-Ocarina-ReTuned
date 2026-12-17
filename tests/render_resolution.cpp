@@ -12,6 +12,12 @@ int main() {
     static_assert(RenderScaleStep == .05f);
     auto extent = GameplayResolution(400, 240, 1.f);
     assert(extent.Width == 400 && extent.Height == 240);
+    extent = AndroidNativeSceneResolution(1.f);
+    assert(extent.Width == 400 && extent.Height == 240);
+    extent = AndroidNativeSceneResolution(2.f);
+    assert(extent.Width == 800 && extent.Height == 480);
+    extent = AndroidNativeSceneResolution(5.f);
+    assert(extent.Width == 2000 && extent.Height == 1200);
     extent = GameplayResolution(640, 480, 1.5f);
     assert(extent.Width == 960 && extent.Height == 720);
     extent = GameplayResolution(640, 480, 5.f);

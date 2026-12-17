@@ -61,7 +61,6 @@ def apply(engine):
          '  if (launch.UiProfile == Oot3dNativeGame::Oot3dUiProfile::Reframed) RetunedFrontend::Current().Apply(process);\n  const auto hidUpdate = hostServices.AdvanceHidToCurrentTick(')
     edit(runtime/'oot3d_native_a32_ctr_host.h','struct NativeA32CtrHostConfig {','struct NativeA32CtrHostConfig {\n    std::function<void()> OpenFrontendSettings;')
     edit(runtime/'oot3d_native_a32_ctr_host.cpp','    case 0x08: {','    case 0x7E: {\n        event.Name = "OpenFrontendSettings";\n        if (!mConfig.OpenFrontendSettings) return {NativeA32HostAction::Fault};\n        mConfig.OpenFrontendSettings();state.r[0]=kResultSuccess;event.Handled=true;\n        mSvcEvents.push_back(std::move(event));return {NativeA32HostAction::Resume};\n    }\n    case 0x08: {')
-    edit(runtime/'oot3d_native_controls_settings_panel.cpp', '"ZL", "ZR", "Select", "Start",', '"ZL", "ZR", "Inventory / pause", "Settings",')
     controls_panel=runtime/'oot3d_native_controls_settings_panel.cpp'
     panel=controls_panel.read_text()
     body=panel.index('  void Draw() override {')
@@ -77,6 +76,154 @@ def apply(engine):
     start=panel.index('  void DrawBindingGroup(');end=panel.index('\n  void DrawAnalog()',start)
     panel=panel[:start]+(source/'binding_rows.cpp.inc').read_text()+panel[end:]
     controls_panel.write_text(panel)
+    actions_before='''constexpr std::array<const char*, kNativeControlActionCount> kActionLabels{
+    "Move forward", "Move backward", "Move left", "Move right",
+    "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Select", "Start",
+    "D-pad up", "D-pad down", "D-pad left", "D-pad right",
+    "Gear page", "Map page", "Items page",
+    "Look up", "Look down", "Look left", "Look right",
+};'''
+    actions_before_android=actions_before.replace('"Select", "Start"','"Inventory / pause", "Settings"')
+    actions_after='''constexpr std::array<const char*, kNativeControlActionCount> kActionLabels{
+    "Avanzar", "Retroceder", "Mover a la izquierda", "Mover a la derecha",
+    "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Inventario / pausa", "Ajustes",
+    "Cruceta arriba", "Cruceta abajo", "Cruceta izquierda", "Cruceta derecha",
+    "Página de equipo", "Página del mapa", "Página de objetos",
+    "Mirar arriba", "Mirar abajo", "Mirar a la izquierda", "Mirar a la derecha",
+};'''
+    panel=controls_panel.read_text()
+    action_start=panel.index('constexpr std::array<const char*, kNativeControlActionCount> kActionLabels{')
+    action_end=panel.index('};',action_start)+2
+    current_actions=panel[action_start:action_end]
+    if current_actions!=actions_after:
+        if current_actions not in (actions_before,actions_before_android):
+            raise ValueError('Native control action labels changed unexpectedly')
+        panel=panel[:action_start]+actions_after+panel[action_end:]
+        controls_panel.write_text(panel)
+    groups_before='''constexpr std::array<BindingGroup, 5> kBindingGroups{{
+    {"Movement", 0, 4}, {"Game buttons", 4, 14}, {"D-pad", 14, 18},
+    {"Menu shortcuts", 18, 21}, {"Look directions", 21, 25},
+}};'''
+    groups_after='''constexpr std::array<BindingGroup, 5> kBindingGroups{{
+    {"Movimiento", 0, 4}, {"Botones del juego", 4, 14}, {"Cruceta", 14, 18},
+    {"Accesos directos del menú", 18, 21}, {"Direcciones de mirada", 21, 25},
+}};'''
+    edit(controls_panel,groups_before,groups_after)
+    panel=controls_panel.read_text()
+    control_labels=(
+        ('return "Controls";','return "Controles";'),
+        ('"Listen..."','"Escuchar..."'),
+        ('"Find input..."','"Buscar entrada..."'),
+        ('"TopScreen profile is not active"','"El perfil de pantalla superior no está activo"'),
+        ('"Assign input"','"Asignar entrada"'),
+        ('"Primary key"','"Tecla principal"'),
+        ('"Alternate key"','"Tecla alternativa"'),
+        ('"Mouse button"','"Botón del ratón"'),
+        ('"Controller button"','"Botón del mando"'),
+        ('"Release held inputs..."','"Suelta los controles que estés manteniendo..."'),
+        ('"Press the input to assign..."','"Pulsa el control que quieras asignar..."'),
+        ('"Presets..."','"Perfiles..."'),
+        ('"Load control preset"','"Cargar perfil de control"'),
+        ('"Replace bindings and device settings?"','"¿Reemplazar las asignaciones y la configuración de dispositivos?"'),
+        ('"Apply preset"','"Aplicar perfil"'),
+        ('"Keyboard"','"Teclado"'),
+        ('"Mouse"','"Ratón"'),
+        ('"Controller"','"Mando"'),
+        ('"Capture mouse during gameplay"','"Capturar el ratón durante el juego"'),
+        ('"Controller touchpad"','"Panel táctil del mando"'),
+        ('"Touchpad index"','"Índice del panel táctil"'),
+        ('"Active controller"','"Mando activo"'),
+        ('"Automatic"','"Automático"'),
+        ('"Configured controller (disconnected)"','"Mando configurado (desconectado)"'),
+        ('" (model)"','" (modelo)"'),
+        ('" | active"','" | activo"'),
+        ('" | gyro"','" | giroscopio"'),
+        ('" | accelerometer"','" | acelerómetro"'),
+        ('" | touchpad"','" | panel táctil"'),
+        ('"No SDL controller connected"','"No hay ningún mando SDL conectado"'),
+        ('"No serial available: preference identifies the controller model."','"No hay número de serie; se usa la preferencia para identificar el modelo del mando."'),
+        ('"No matching controls"','"No hay controles coincidentes."'),
+        ('"Movement"','"Movimiento"'),
+        ('"Movement stick"','"Stick de movimiento"'),
+        ('"Movement dead zone"','"Zona muerta del movimiento"'),
+        ('"Look dead zone"','"Zona muerta de la mirada"'),
+        ('"Trigger dead zone"','"Zona muerta del gatillo"'),
+        ('"Aim source"','"Origen del apuntado"'),
+        ('"Mouse aim sensitivity"','"Sensibilidad del apuntado con ratón"'),
+        ('"Right-stick aim speed"','"Velocidad de apuntado con el stick derecho"'),
+        ('"Gyroscope sensitivity"','"Sensibilidad del giroscopio"'),
+        ('"Accelerometer sensitivity"','"Sensibilidad del acelerómetro"'),
+        ('"Invert native aim X"','"Invertir eje X del apuntado"'),
+        ('"Invert native aim Y"','"Invertir eje Y del apuntado"'),
+        ('"Free-camera source"','"Origen de la cámara libre"'),
+        ('"Free-camera mouse sensitivity"','"Sensibilidad del ratón para la cámara libre"'),
+        ('"Free camera disabled"','"Cámara libre desactivada"'),
+        ('"Sensor samples: gyro %s | accelerometer %s"','"Muestras del sensor: giroscopio %s | acelerómetro %s"'),
+        ('"received"','"recibidas"'),
+        ('"unavailable"','"no disponibles"'),
+        ('"Calibrate controller motion"','"Calibrar el movimiento del mando"'),
+        ('"Cancel calibration"','"Cancelar calibración"'),
+        ('"Waiting for a stationary controller"','"Esperando a que el mando permanezca quieto"'),
+        ('"Reset motion calibration"','"Restablecer calibración de movimiento"'),
+        ('"Motion calibration reset"','"Calibración de movimiento restablecida"'),
+        ('"Calibrate with the controller still in its neutral aiming position."','"Calibra con el mando quieto y en la posición neutra de apuntado."'),
+        ('"Save controls"','"Guardar controles"'),
+        ('"Saved"','"Guardado"'),
+        ('"Revert changes"','"Descartar cambios"'),
+        ('"Restored saved controls"','"Se restauraron los controles guardados"'),
+        ('"Restore saved bindings, camera and shortcuts. HUD layout is unchanged."','"Restaura las asignaciones, la cámara y los accesos directos guardados. No cambia la distribución del HUD."'),
+        ('"Unsaved changes"','"Cambios sin guardar"'),
+        ('"No pending changes"','"No hay cambios pendientes"'),
+        ('"Live preview"','"Vista previa en vivo"'),
+        ('ImGui::Button("Cancel"','ImGui::Button("Cancelar"'),
+    )
+    for before,after in control_labels:
+        if before in panel:
+            panel=panel.replace(before,after)
+        elif after not in panel:
+            raise ValueError('Spanish controls-label context changed: '+before)
+    controls_panel.write_text(panel)
+    widgets=runtime/'oot3d_control_settings_widgets.h'
+    for before,after in (
+        ('return "Unassigned";','return "Sin asignar";'),
+        ('return "Keyboard + mouse";','return "Teclado + ratón";'),
+        ('return "Look direction keys";','return "Teclas de dirección de la mirada";'),
+        ('return "Controller gyro + accelerometer";','return "Giroscopio y acelerómetro del mando";'),
+    ):
+        edit(widgets,before,after)
+    edit(widgets,'    std::string result(name);','''    if (std::strcmp(name, "keyboard") == 0) return "Teclado";
+    if (std::strcmp(name, "controller") == 0) return "Mando";
+    if (std::strcmp(name, "custom") == 0) return "Personalizado";
+    if (std::strcmp(name, "disabled") == 0) return "Desactivado";
+    if (std::strcmp(name, "digital_look") == 0) return "Mirada con teclas";
+    if (std::strcmp(name, "mouse") == 0) return "Ratón";
+    if (std::strcmp(name, "right_stick") == 0) return "Stick derecho";
+    if (std::strcmp(name, "left_stick") == 0) return "Stick izquierdo";
+    if (std::strcmp(name, "left") == 0) return "Izquierda";
+    if (std::strcmp(name, "right") == 0) return "Derecha";
+    if (std::strcmp(name, "middle") == 0) return "Central";
+    if (std::strcmp(name, "back") == 0) return "Atrás";
+    if (std::strcmp(name, "forward") == 0) return "Adelante";
+    if (std::strcmp(name, "guide") == 0) return "Guía";
+    if (std::strcmp(name, "start") == 0) return "Inicio";
+    if (std::strcmp(name, "controller_gyroscope") == 0) return "Giroscopio del mando";
+    if (std::strcmp(name, "controller_accelerometer") == 0) return "Acelerómetro del mando";
+    if (std::strcmp(name, "automatic") == 0) return "Automático";
+    if (std::strcmp(name, "escape") == 0) return "Escape";
+    if (std::strcmp(name, "backspace") == 0) return "Retroceso";
+    if (std::strcmp(name, "enter") == 0) return "Intro";
+    if (std::strcmp(name, "control") == 0) return "Control";
+    if (std::strcmp(name, "shift") == 0 || std::strcmp(name, "right_shift") == 0) return "Mayús";
+    if (std::strcmp(name, "alt") == 0) return "Alt";
+    if (std::strcmp(name, "space") == 0) return "Espacio";
+    if (std::strcmp(name, "unbound") == 0) return "Sin asignar";
+    if (std::strcmp(name, "left_shoulder") == 0) return "Botón superior izquierdo";
+    if (std::strcmp(name, "right_shoulder") == 0) return "Botón superior derecho";
+    if (std::strcmp(name, "dpad_up") == 0) return "Cruceta arriba";
+    if (std::strcmp(name, "dpad_down") == 0) return "Cruceta abajo";
+    if (std::strcmp(name, "dpad_left") == 0) return "Cruceta izquierda";
+    if (std::strcmp(name, "dpad_right") == 0) return "Cruceta derecha";
+    std::string result(name);''')
     for styled in (controls_panel,graphics):
         text=styled.read_text()
         if '#include "fast/oot3d/retuned_blue_style.h"' not in text:
@@ -135,7 +282,6 @@ def apply(engine):
     edit(runtime/'oot3d_native_a32_window_session.h','  bool quickSaveKeyWasDown', '  bool reframedSettingsHeld=false;\n  bool quickSaveKeyWasDown')
     edit(frame,'  if (physicalInputFrame.Exit || devLabQuit) {',
          '  if(launch.UiProfile == Oot3dNativeGame::Oot3dUiProfile::Reframed) {\n    const auto settingsButton=Oot3dNativeGame::NativeA32HidButtonMask(Oot3dNativeGame::NativeA32HidButton::Start);\n    if(RetunedFrontend::RouteSettingsButton(physicalInputFrame.Hid.Buttons,settingsButton,reframedSettingsHeld,\n        controlConfigRuntime->BindingCaptureStatus().Phase != ThreeDsRecomp::Input::BindingCapturePhase::Idle &&\n        controlConfigRuntime->BindingCaptureStatus().Phase != ThreeDsRecomp::Input::BindingCapturePhase::Cancelled))Fast::Oot3d::RequestUnifiedSettingsToggle();\n  }\n  if (physicalInputFrame.Exit || devLabQuit) {')
-    edit(controls_panel,'"Inventory / pause", "Save menu",','"Inventory / pause", "Settings",')
     window_input=runtime/'oot3d_native_a32_window_input.cpp'
     edit(window_input,'  ThreeDsRecomp::Input::SampleSdlController(',
          '  if(hostGuiVisible) {\n    const auto index=static_cast<size_t>(NativeControlAction::Start);\n    host.Actions[index]=ThreeDsRecomp::Input::IsHostBindingHeld(config.Bindings[index],enabledDevices,rawButtonSource);\n  }\n\n  ThreeDsRecomp::Input::SampleSdlController(')
