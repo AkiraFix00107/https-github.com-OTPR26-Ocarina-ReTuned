@@ -334,13 +334,10 @@ def prepare_reframed_image(engine, work, ips, elf, readelf, aliases):
 class RomSetup:
     def __init__(self, *, engine, ips, elf, host, readelf='arm-none-eabi-readelf',
                  cmake='cmake', cmake_args=(), jobs=2, progress=None, cancel=None, profile_root=None,
-                 windows_tools=None, linux_tools=None, ui_resources=None, hd_font_coverage=None,
-                 dialogue_font=None, preparation_identity=None, recovered_module=None, private_module=None):
+                 windows_tools=None, linux_tools=None, ui_resources=None, hd_font_coverage=None, dialogue_font=None, preparation_identity=None):
         if preparation_identity is not None and (len(preparation_identity) != 64 or any(c not in "0123456789abcdef" for c in preparation_identity)):
             raise SetupError("Invalid preparation identity")
         self.preparation_identity = preparation_identity
-        self.recovered_module = Path(recovered_module).resolve() if recovered_module is not None else None
-        self.private_module = Path(private_module).resolve() if private_module is not None else None
         self.engine = Path(engine).resolve()
         self.ips, self.elf, self.host = map(lambda p: Path(p).resolve(), (ips, elf, host))
         self.ui_resources = Path(ui_resources).resolve() if ui_resources is not None else self.ips.with_name('native-ui.zip')

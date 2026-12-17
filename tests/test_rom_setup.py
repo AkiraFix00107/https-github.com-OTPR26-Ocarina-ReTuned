@@ -52,14 +52,6 @@ class RomSetupTransactions(unittest.TestCase):
         self.assertEqual((self.root / 'saves/save.bin').read_bytes(), b'saved progress')
         self.assertEqual((self.root / 'config/controls.json').read_bytes(), b'{"custom":true}')
 
-    def test_optional_android_module_arguments_are_accepted(self):
-        recovered = self.root / 'recovered.so'
-        private = self.root / 'private.so'
-        worker = setup.RomSetup(engine=self.root, ips='missing', elf='missing', host='missing',
-                                recovered_module=recovered, private_module=private)
-        self.assertEqual(worker.recovered_module, recovered.resolve())
-        self.assertEqual(worker.private_module, private.resolve())
-
     def test_failure_leaves_existing_profile_and_cleans_partial_data(self):
         with self.assertRaises(RuntimeError):
             with setup.installation_transaction(self.root) as (root, work):

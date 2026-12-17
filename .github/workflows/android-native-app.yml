@@ -210,6 +210,7 @@ jobs:
                   'engine/preparation-runtime.json',
                   'engine/tools/triaevum_release/ctr_rom.py',
                   'project/tools/native/android/rom_preparation.py',
+                  'project/tools/native/android/retuned_setup_entry.py',
                   'project/tools/native/preparation_cache.py',
                   'project/tools/native/prepare_inputs.py',
                   'project/tools/native/prepare_ui_assets.py',

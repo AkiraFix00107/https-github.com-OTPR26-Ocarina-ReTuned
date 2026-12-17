@@ -17,6 +17,63 @@ def replace(path, before, after):
     path.write_text(source.replace(before, after))
 
 
+def update_android_preparation_kit(assets):
+    import copy
+    import hashlib
+    import json
+    import tempfile
+    import zipfile
+
+    assets = Path(assets)
+    archive = assets / 'preparation-kit.zip'
+    metadata_path = assets / 'preparation-kit.json'
+    metadata = json.loads(metadata_path.read_text())
+    if metadata.get('format') != 'retuned_preparation_asset_v1':
+        raise ValueError('Unsupported preparation asset.')
+    sources = {
+        'project/tools/native/rom_setup.py': Path(__file__).with_name('rom_setup.py'),
+        'project/tools/native/android/rom_preparation.py':
+            Path(__file__).parent / 'android/rom_preparation.py',
+        'project/tools/native/android/retuned_setup_entry.py':
+            Path(__file__).parent / 'android/retuned_setup_entry.py',
+    }
+    replacements = {name: path.read_bytes() for name, path in sources.items()}
+    with zipfile.ZipFile(archive) as original:
+        entries = original.infolist()
+        names = [entry.filename for entry in entries]
+        if len(names) != len(set(names)):
+            raise ValueError('ROM preparation kit contains duplicate paths.')
+        missing = {'project/tools/native/rom_setup.py',
+                   'project/tools/native/android/rom_preparation.py'} - set(names)
+        if missing:
+            raise ValueError('ROM preparation kit is missing required source files: '
+                             + ', '.join(sorted(missing)))
+        with tempfile.TemporaryDirectory(dir=assets) as temporary:
+            updated = Path(temporary) / archive.name
+            with zipfile.ZipFile(updated, 'w') as output:
+                output.comment = original.comment
+                for entry in entries:
+                    replacement = replacements.get(entry.filename)
+                    if replacement is not None:
+                        output.writestr(copy.copy(entry), replacement)
+                    else:
+                        with original.open(entry) as source, output.open(copy.copy(entry), 'w') as target:
+                            shutil.copyfileobj(source, target)
+                for name, contents in replacements.items():
+                    if name not in names:
+                        output.writestr(name, contents)
+            updated.replace(archive)
+
+    digest = hashlib.sha256()
+    with archive.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    metadata['sha256'] = digest.hexdigest()
+    with zipfile.ZipFile(archive) as updated:
+        metadata['unpacked_bytes'] = sum(entry.file_size for entry in updated.infolist())
+    metadata_path.write_text(json.dumps(metadata, sort_keys=True) + '\n')
+
+
 def install_randomizer_documents(activity):
     shutil.copy2(Path(__file__).parent/'android/RandomizerDocuments.java',activity.parent/'RandomizerDocuments.java')
     if 'private RandomizerDocuments retunedRuns;' not in activity.read_text():
@@ -406,6 +463,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             shutil.copytree(source, destination, dirs_exist_ok=True)
         print('Private preparation fixture staged for local testing; do not publish this package.')
 
+    update_android_preparation_kit(asset)
     if private_randomizer or randomizer_recipe:
         add_randomizer_tools(asset, randomizer_recipe)
     if preparation_native_stage is not None:
