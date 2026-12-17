@@ -33,7 +33,8 @@ class AndroidPreparationTests(unittest.TestCase):
         sys.path.insert(0, str(native_path))
         try:
             from prepare_android_app import (
-                route_android_context_paths, route_android_host_data_path)
+                patch_android_resource_mount, route_android_context_paths,
+                route_android_host_data_path)
         finally:
             sys.path.remove(str(native_path))
 
@@ -77,6 +78,46 @@ class AndroidPreparationTests(unittest.TestCase):
             self.assertNotIn('SDL_AndroidGetExternalStoragePath()', patched_host)
             route_android_host_data_path(directory)
             self.assertEqual(host.read_text(), patched_host)
+
+            archive_manager = engine / 'runtime/three_ds_recomp/src/ship/resource/archive/ArchiveManager.cpp'
+            archive_manager.parent.mkdir(parents=True)
+            archive_manager.write_text(
+                '#include <filesystem>\n'
+                'void AddArchive(const std::string& archivePath) {\n'
+                '    const std::filesystem::path path = archivePath;\n'
+                '    const std::string extension = path.extension().string();\n'
+                '    std::shared_ptr<Archive> archive;\n'
+                '    if (StringHelper::IEquals(extension, ".o2r") || StringHelper::IEquals(extension, ".zip")) {\n'
+                '        archive = std::make_shared<O2rArchive>(archivePath);\n'
+                '    }\n'
+                '    if (!archive->IsLoaded()) {\n'
+                '        SPDLOG_WARN("Attempting to add unloaded Archive at {} to Archive Manager", archive->GetPath());\n'
+                '        return nullptr;\n'
+                '    }\n'
+                '}\n')
+            demo_context = engine / 'tools/oot3d/native_demo_host/oot3d_demo_host_context.cpp'
+            demo_context.parent.mkdir(parents=True)
+            demo_context.write_text(
+                '#include <cstdint>\n'
+                'void Init(const Args& args) {\n'
+                '    if (!context->InitResourceManager(resourceRoots, {}, 1, false)) {\n'
+                '        throw std::runtime_error("failed to mount native demo resources");\n'
+                '    }\n'
+                '}\n')
+            patch_android_resource_mount(directory)
+            patched_archives = archive_manager.read_text()
+            directory_check = patched_archives.index('std::filesystem::is_directory(path)')
+            extension_check = patched_archives.index('StringHelper::IEquals(extension, ".o2r")')
+            self.assertLess(directory_check, extension_check)
+            self.assertIn('Native resource archive failed: path=', patched_archives)
+            self.assertIn('std::strerror(archiveErrno)', patched_archives)
+            patched_mount = demo_context.read_text()
+            self.assertIn('args.ResourceRoot.string().c_str()', patched_mount)
+            self.assertIn('statusError.message().c_str()', patched_mount)
+            self.assertIn('std::strerror(mountErrno)', patched_mount)
+            patch_android_resource_mount(directory)
+            self.assertEqual(archive_manager.read_text(), patched_archives)
+            self.assertEqual(demo_context.read_text(), patched_mount)
 
         storage = (Path(__file__).resolve().parents[1]
                    / 'native/android/PreparedGameStorage.java').read_text()

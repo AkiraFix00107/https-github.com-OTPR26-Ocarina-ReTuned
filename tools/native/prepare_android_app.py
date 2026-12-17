@@ -62,6 +62,77 @@ def route_android_host_data_path(engine):
     host.write_text(text)
 
 
+def patch_android_resource_mount(engine):
+    engine = Path(engine)
+    archive_manager = engine / 'runtime/three_ds_recomp/src/ship/resource/archive/ArchiveManager.cpp'
+    text = archive_manager.read_text()
+    for header in ('<cerrno>', '<cstdio>', '<cstring>'):
+        include = '#include ' + header + '\n'
+        if include not in text:
+            anchor = '#include <filesystem>\n'
+            if text.count(anchor) != 1:
+                raise ValueError('Android archive manager include context changed: '
+                                 + str(archive_manager))
+            text = text.replace(anchor, anchor + include, 1)
+
+    directory_archive = (
+        '    if (std::filesystem::is_directory(path)) {\n'
+        '        archive = dynamic_pointer_cast<Archive>(std::make_shared<FolderArchive>(archivePath));\n'
+        '    } else if (StringHelper::IEquals(extension, ".o2r") || StringHelper::IEquals(extension, ".zip")) {')
+    archive_choice = (
+        '    if (StringHelper::IEquals(extension, ".o2r") || StringHelper::IEquals(extension, ".zip")) {')
+    if directory_archive not in text:
+        if text.count(archive_choice) != 1:
+            raise ValueError('Android archive selection context changed: ' + str(archive_manager))
+        text = text.replace(archive_choice, directory_archive, 1)
+
+    archive_failure = (
+        '    if (!archive->IsLoaded()) {\n'
+        '        SPDLOG_WARN("Attempting to add unloaded Archive at {} to Archive Manager", archive->GetPath());')
+    archive_diagnostic = (
+        '    if (!archive->IsLoaded()) {\n'
+        '        const int archiveErrno = errno;\n'
+        '        std::fprintf(stderr, "Native resource archive failed: path=%s, errno=%d (%s)\\n",\n'
+        '                     archive->GetPath().c_str(), archiveErrno, std::strerror(archiveErrno));\n'
+        '        SPDLOG_WARN("Attempting to add unloaded Archive at {} to Archive Manager", archive->GetPath());')
+    if archive_diagnostic not in text:
+        if text.count(archive_failure) != 1:
+            raise ValueError('Android archive failure context changed: ' + str(archive_manager))
+        text = text.replace(archive_failure, archive_diagnostic, 1)
+    archive_manager.write_text(text)
+
+    demo_context = engine / 'tools/oot3d/native_demo_host/oot3d_demo_host_context.cpp'
+    text = demo_context.read_text()
+    for header in ('<cerrno>', '<cstdio>', '<cstring>', '<system_error>'):
+        include = '#include ' + header + '\n'
+        if include not in text:
+            anchor = '#include <cstdint>\n'
+            if text.count(anchor) != 1:
+                raise ValueError('Android demo context include context changed: '
+                                 + str(demo_context))
+            text = text.replace(anchor, anchor + include, 1)
+    mount_failure = (
+        '    if (!context->InitResourceManager(resourceRoots, {}, 1, false)) {\n'
+        '        throw std::runtime_error("failed to mount native demo resources");')
+    mount_diagnostic = (
+        '    if (!context->InitResourceManager(resourceRoots, {}, 1, false)) {\n'
+        '        const int mountErrno = errno;\n'
+        '        std::error_code statusError;\n'
+        '        const auto resourceStatus = std::filesystem::status(args.ResourceRoot, statusError);\n'
+        '        std::fprintf(stderr, "Native resource mount failed: --resource-root=%s; exists=%s; directory=%s; status_error=%s; errno=%d (%s)\\n",\n'
+        '                     args.ResourceRoot.string().c_str(),\n'
+        '                     std::filesystem::exists(resourceStatus) ? "yes" : "no",\n'
+        '                     std::filesystem::is_directory(resourceStatus) ? "yes" : "no",\n'
+        '                     statusError ? statusError.message().c_str() : "none",\n'
+        '                     mountErrno, std::strerror(mountErrno));\n'
+        '        throw std::runtime_error("failed to mount native demo resources");')
+    if mount_diagnostic not in text:
+        if text.count(mount_failure) != 1:
+            raise ValueError('Android resource mount failure context changed: ' + str(demo_context))
+        text = text.replace(mount_failure, mount_diagnostic, 1)
+    demo_context.write_text(text)
+
+
 def update_android_preparation_kit(assets):
     import copy
     import hashlib
@@ -530,6 +601,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
 
     route_android_context_paths(engine)
     route_android_host_data_path(engine)
+    patch_android_resource_mount(engine)
     from apply_android_startup import apply as apply_startup
     apply_startup(engine)
 
