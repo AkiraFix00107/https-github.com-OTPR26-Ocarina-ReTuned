@@ -22,7 +22,7 @@ final class RetunedSaveButton extends View {
   try {
    org.json.JSONArray args=new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(new File(root,"native-launch.json").toPath()),java.nio.charset.StandardCharsets.UTF_8)).getJSONArray("arguments");
    for(int i=0;i+1<args.length();i++)if("--a32-process-manifest".equals(args.getString(i)))
-    directory=new File(new File(args.getString(i+1)).getParentFile(),"lower-equipment");
+    directory=new File(PreparedGameStorage.processManifest(context,args.getString(i+1)).getParentFile(),"lower-equipment");
   } catch(Exception error) {android.util.Log.w("ReTunedSave","Using existing artwork cache",error);}
   if(directory==null||!directory.isDirectory())directory=new File(PreparedGameStorage.rootOrThrow(context),"lower-equipment");
   skin=BitmapFactory.decodeFile(new File(directory,"save.png").getPath());

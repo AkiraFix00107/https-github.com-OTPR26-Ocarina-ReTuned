@@ -325,6 +325,8 @@ jobs:
             --out artifacts/app-release-signed.apk \
             artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk
           "$apksigner" verify --verbose artifacts/app-release-signed.apk
+          rm -f -- artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk \
+            engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@v7
         with:
           name: Ocarina-ReTuned-Native-Android-APK-${{ github.sha }}

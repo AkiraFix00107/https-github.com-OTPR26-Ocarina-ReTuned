@@ -17,6 +17,29 @@ def replace(path, before, after):
     path.write_text(source.replace(before, after))
 
 
+def route_android_context_paths(engine):
+    context = Path(engine) / 'runtime/three_ds_recomp/src/ship/Context.cpp'
+    text = context.read_text()
+    if '#include <cstdlib>' not in text:
+        include = '#include <cstring>'
+        if text.count(include) != 1:
+            raise ValueError('Android context include section changed: ' + str(context))
+        text = text.replace(include, include + '\n#include <cstdlib>')
+    for function, variable in (
+            ('std::string Context::GetAppBundlePath()', 'RETUNED_RESOURCE_DIRECTORY'),
+            ('std::string Context::GetAppDirectoryPath(', 'RETUNED_DATA_DIRECTORY')):
+        start = text.index(function)
+        android_branch = text.index('#if defined(__ANDROID__)', start)
+        external_path = text.index(
+            '    const char* externaldir = SDL_AndroidGetExternalStoragePath();',
+            android_branch)
+        if variable not in text[android_branch:external_path]:
+            text = (text[:external_path]
+                    + '    if (const char* root = std::getenv("' + variable + '")) return root;\n'
+                    + text[external_path:])
+    context.write_text(text)
+
+
 def update_android_preparation_kit(assets):
     import copy
     import hashlib
@@ -417,6 +440,17 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             '    public boolean retunedDriverNeedsRestart(){return GraphicsDriver.needsRestart(this);}\n'
             '    public void retunedRestartForDriver(){runOnUiThread(()->GraphicsDriver.restart(this));}\n'
             '    @Override public void loadLibraries() {')
+    if 'RETUNED_DATA_DIRECTORY' not in text:
+        text = text.replace('    @Override public void loadLibraries() {',
+            '    @Override public void loadLibraries() {\n'
+            '        try {\n'
+            '            String dataRoot = PreparedGameStorage.rootOrThrow(this).getAbsolutePath();\n'
+            '            android.system.Os.setenv("RETUNED_DATA_DIRECTORY", dataRoot, true);\n'
+            '            android.system.Os.setenv("RETUNED_RESOURCE_DIRECTORY", dataRoot, true);\n'
+            '        } catch (Exception error) {\n'
+            '            StartupDiagnostics.failure(this, error);\n'
+            '            throw new IllegalStateException("Prepared game storage is unavailable.", error);\n'
+            '        }')
     if 'GraphicsDriver.load(this' not in text:
         text = text.replace('    @Override public void loadLibraries() {',
             '    @Override public void loadLibraries() {\n        try { GraphicsDriver.load(this,GraphicsDriver.read(this)); android.system.Os.setenv("SDL_VULKAN_LIBRARY",getApplicationInfo().nativeLibraryDir+"/libretuned_vulkan.so",true); }\n        catch(Exception | LinkageError error){StartupDiagnostics.failure(this,error);throw new IllegalStateException("Graphics driver initialization failed",error);}')
@@ -470,6 +504,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
         from preparation_identity import stamp_android
         stamp_android(asset, root/'app/src/main/jniLibs/arm64-v8a', Path(preparation_native_stage)/'arm64-v8a')
 
+    route_android_context_paths(engine)
     from apply_android_startup import apply as apply_startup
     apply_startup(engine)
 

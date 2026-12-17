@@ -23,7 +23,8 @@ final class RetunedEquipmentStrip extends View {
    File profile=new File(root,"native-launch.json");
    org.json.JSONArray args=new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(profile.toPath()),java.nio.charset.StandardCharsets.UTF_8)).getJSONArray("arguments");
    for(int i=0;i+1<args.length();i++)if("--a32-process-manifest".equals(args.getString(i))) {
-    File directory=new File(new File(args.getString(i+1)).getParentFile(),"lower-equipment");
+    File manifest=PreparedGameStorage.processManifest(getContext(),args.getString(i+1));
+    File directory=new File(manifest.getParentFile(),"lower-equipment");
     if(directory.isDirectory())return directory;
    }
   } catch(Exception error) {android.util.Log.w("ReTunedEquipment","Using existing artwork cache",error);}

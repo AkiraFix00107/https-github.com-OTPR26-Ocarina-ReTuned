@@ -31,7 +31,10 @@ final class PreparationUpdate {
         JSONArray args = profile.getJSONArray("arguments");
         for (int i = 0; i + 1 < args.length(); i++) {
             if (!"--a32-process-manifest".equals(args.getString(i))) continue;
-            File installation = new File(args.getString(i + 1)).getParentFile();
+            File manifest;
+            try { manifest = PreparedGameStorage.processManifest(context, args.getString(i + 1)); }
+            catch (IOException unavailableManifest) { return false; }
+            File installation = manifest.getParentFile();
             try {
                 JSONObject receipt = new JSONObject(new String(Files.readAllBytes(new File(installation, "setup-receipt.json").toPath()), StandardCharsets.UTF_8));
                 return required.equals(receipt.optString("preparation_identity"));

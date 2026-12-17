@@ -7,6 +7,37 @@ from unittest.mock import Mock
 
 
 class AndroidPreparationTests(unittest.TestCase):
+    def test_android_context_uses_prepared_storage_environment(self):
+        native_path = Path(__file__).resolve().parents[1] / 'native'
+        sys.path.insert(0, str(native_path))
+        try:
+            from prepare_android_app import route_android_context_paths
+        finally:
+            sys.path.remove(str(native_path))
+
+        with tempfile.TemporaryDirectory() as directory:
+            context = Path(directory) / 'runtime/three_ds_recomp/src/ship/Context.cpp'
+            context.parent.mkdir(parents=True)
+            context.write_text(
+                '#include <cstring>\n'
+                'std::string Context::GetAppBundlePath() {\n'
+                '#if defined(__ANDROID__)\n'
+                '    const char* externaldir = SDL_AndroidGetExternalStoragePath();\n'
+                '#endif\n'
+                '}\n'
+                'std::string Context::GetAppDirectoryPath(std::string subDir) {\n'
+                '#if defined(__ANDROID__)\n'
+                '    const char* externaldir = SDL_AndroidGetExternalStoragePath();\n'
+                '#endif\n'
+                '}\n')
+            route_android_context_paths(directory)
+            patched = context.read_text()
+            self.assertIn('std::getenv("RETUNED_RESOURCE_DIRECTORY")', patched)
+            self.assertIn('std::getenv("RETUNED_DATA_DIRECTORY")', patched)
+            self.assertIn('#include <cstdlib>', patched)
+            route_android_context_paths(directory)
+            self.assertEqual(context.read_text(), patched)
+
     def test_retuned_entry_android_constructor_accepts_recovery_modules(self):
         android_path = Path(__file__).resolve().parents[1] / 'native/android'
         sys.path.insert(0, str(android_path))

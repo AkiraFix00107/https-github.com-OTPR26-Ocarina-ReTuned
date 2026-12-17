@@ -51,10 +51,13 @@ public class RomSetupActivity extends Activity {
             JSONArray args = profile.getJSONArray("arguments");
             File manifest = null, module = null;
             for (int index = 0; index + 1 < args.length(); ++index) {
-                if ("--a32-process-manifest".equals(args.getString(index))) manifest = new File(args.getString(index + 1));
-                if ("--title-plugin".equals(args.getString(index))) module = new File(args.getString(index + 1));
+                if ("--a32-process-manifest".equals(args.getString(index)))
+                    manifest = PreparedGameStorage.processManifest(context, args.getString(index + 1));
+                if ("--title-plugin".equals(args.getString(index)))
+                    module = PreparedGameStorage.rebaseManagedFile(context, new File(args.getString(index + 1)));
             }
-            if (module == null) module = new File(context.getFilesDir(), "native/triaevum_title_aot.so");
+            if (module == null && manifest != null)
+                module = new File(manifest.getParentFile(), "triaevum_title_aot.so");
             return manifest != null && manifest.isFile() && module.isFile();
         } catch (Exception error) { return false; }
     }

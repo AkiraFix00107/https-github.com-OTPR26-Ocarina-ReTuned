@@ -14,7 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 
 /** Persistent, user-accessible root shared by preparation, saves and native launch. */
 final class PreparedGameStorage {
@@ -38,17 +40,21 @@ final class PreparedGameStorage {
     }
 
     static String[] runtimeArguments(Context context, String[] arguments) throws IOException {
-        String[] result = arguments.clone();
+        ArrayList<String> result = normalizeMediaPaths(context, arguments);
+        int manifestIndex = argumentValueIndex(result, "--a32-process-manifest");
+        if (manifestIndex >= 0)
+            result.set(manifestIndex, processManifest(context, result.get(manifestIndex)).getAbsolutePath());
         int pluginCount = 0;
-        for (int i = 0; i + 1 < result.length; i++) {
-            if ("--launch-profile".equals(result[i]))
-                return runtimeProfileArguments(context, new File(result[i + 1]));
-            if ("--title-plugin".equals(result[i])) {
+        for (int i = 0; i + 1 < result.size(); i++) {
+            if ("--launch-profile".equals(result.get(i)))
+                return runtimeProfileArguments(context, new File(result.get(i + 1)));
+            if ("--title-plugin".equals(result.get(i))) {
                 if (++pluginCount > 1) throw new IOException("The selected run has multiple native game modules.");
-                result[i + 1] = stageTitlePlugin(context, new File(result[i + 1])).getAbsolutePath();
+                File source = new File(result.get(i + 1));
+                result.set(i + 1, stageTitlePlugin(context, rebaseManagedFile(context, source)).getAbsolutePath());
             }
         }
-        return result;
+        return result.toArray(new String[0]);
     }
 
     static String[] runtimeProfileArguments(Context context, File profile) throws IOException {
@@ -56,21 +62,96 @@ final class PreparedGameStorage {
             throw new IOException("The prepared launch profile is unavailable.");
         try {
             JSONObject data = new JSONObject(new String(Files.readAllBytes(profile.toPath()), StandardCharsets.UTF_8));
-            JSONArray arguments = data.getJSONArray("arguments");
-            int pluginCount = 0;
-            for (int i = 0; i + 1 < arguments.length(); i++) {
-                if (!"--title-plugin".equals(arguments.getString(i))) continue;
-                if (++pluginCount > 1) throw new IOException("The prepared launch profile has multiple native game modules.");
-                arguments.put(i + 1, stageTitlePlugin(context,
-                    new File(arguments.getString(i + 1))).getAbsolutePath());
+            JSONArray stored = data.getJSONArray("arguments");
+            ArrayList<String> values = new ArrayList<>(stored.length());
+            for (int i = 0; i < stored.length(); i++) values.add(stored.getString(i));
+            ArrayList<String> arguments = normalizeMediaPaths(context, values.toArray(new String[0]));
+            int manifestIndex = argumentValueIndex(arguments, "--a32-process-manifest");
+            if (manifestIndex < 0)
+                throw new IOException("The prepared launch profile has no process manifest.");
+            File manifest = processManifest(context, arguments.get(manifestIndex));
+            arguments.set(manifestIndex, manifest.getAbsolutePath());
+
+            int pluginIndex = argumentValueIndex(arguments, "--title-plugin");
+            File source = pluginIndex < 0
+                ? new File(manifest.getParentFile(), "triaevum_title_aot.so")
+                : rebaseManagedFile(context, new File(arguments.get(pluginIndex)));
+            if (!source.isFile())
+                throw new IOException("The prepared native game module is unavailable.");
+            String stagedModule = stageTitlePlugin(context, source).getAbsolutePath();
+            if (pluginIndex < 0) {
+                arguments.add("--title-plugin");
+                arguments.add(stagedModule);
+            } else {
+                arguments.set(pluginIndex, stagedModule);
             }
-            if (pluginCount == 0) throw new IOException("The prepared launch profile has no native game module.");
+
             File runtimeProfile = new File(new File(context.getFilesDir(), "native-runtime"), "native-launch.json");
+            JSONArray rewritten = new JSONArray();
+            for (String value : arguments) rewritten.put(value);
+            data.put("arguments", rewritten);
             writeAtomic(runtimeProfile, data.toString().getBytes(StandardCharsets.UTF_8));
             return new String[]{"--launch-profile", runtimeProfile.getAbsolutePath()};
         } catch (org.json.JSONException error) {
             throw new IOException("The prepared launch profile is invalid.", error);
         }
+    }
+
+    private static ArrayList<String> normalizeMediaPaths(Context context, String[] source) throws IOException {
+        ArrayList<String> arguments = new ArrayList<>(java.util.Arrays.asList(source));
+        File root = root(context);
+        setPathArgument(arguments, "--resource-root", root);
+        setPathArgument(arguments, "--config", new File(root, "config/native-game.json"));
+        setPathArgument(arguments, "--controls-config", new File(root, "config/controls.json"));
+        setPathArgument(arguments, "--save-data", new File(root, "saves"));
+        setPathArgument(arguments, "--renderer-cache-directory", new File(root, "cache"));
+        setPathArgument(arguments, "--log-directory", new File(root, "logs"));
+        setPathArgument(arguments, "--output", new File(root, "logs/native-summary.json"));
+        return arguments;
+    }
+
+    private static void setPathArgument(List<String> arguments, String option, File path) throws IOException {
+        int index = argumentValueIndex(arguments, option);
+        if (index >= 0) {
+            arguments.set(index, path.getAbsolutePath());
+        } else {
+            arguments.add(option);
+            arguments.add(path.getAbsolutePath());
+        }
+    }
+
+    private static int argumentValueIndex(List<String> arguments, String option) throws IOException {
+        int valueIndex = -1;
+        for (int i = 0; i < arguments.size(); i++) {
+            if (!option.equals(arguments.get(i))) continue;
+            if (valueIndex >= 0) throw new IOException("The launch profile repeats " + option + ".");
+            if (i + 1 >= arguments.size()) throw new IOException("The launch profile is missing a value for " + option + ".");
+            valueIndex = i + 1;
+        }
+        return valueIndex;
+    }
+
+    static File rebaseManagedFile(Context context, File source) throws IOException {
+        File root = root(context);
+        File absolute = source.getAbsoluteFile();
+        for (String managedRoot : new String[]{"native-data", "randomizer"}) {
+            File ancestor = absolute;
+            while (ancestor != null && !managedRoot.equals(ancestor.getName()))
+                ancestor = ancestor.getParentFile();
+            if (ancestor == null) continue;
+            String relative = absolute.getPath().substring(ancestor.getPath().length() + 1);
+            File rebased = new File(new File(root, managedRoot), relative);
+            if (rebased.isFile()) return rebased.getCanonicalFile();
+            throw new IOException("Prepared game data is unavailable in app media storage.");
+        }
+        return absolute.getCanonicalFile();
+    }
+
+    static File processManifest(Context context, String path) throws IOException {
+        File manifest = rebaseManagedFile(context, new File(path));
+        if (!manifest.isFile())
+            throw new IOException("The prepared game process manifest is unavailable.");
+        return manifest;
     }
 
     private static File stageTitlePlugin(Context context, File source) throws IOException {

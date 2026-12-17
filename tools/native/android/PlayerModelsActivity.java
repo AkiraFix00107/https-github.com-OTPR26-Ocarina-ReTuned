@@ -147,7 +147,8 @@ public final class PlayerModelsActivity extends Activity {
             org.json.JSONArray args=readJson(new File(root,"native-launch.json"),1024*1024).getJSONArray("arguments");
             for(int i=0;i+1<args.length();i++) {
                 if(!args.getString(i).equals("--a32-process-manifest"))continue;
-                org.json.JSONObject manifest=readJson(new File(args.getString(i+1)),8*1024*1024);
+                org.json.JSONObject manifest=readJson(
+                    PreparedGameStorage.processManifest(this,args.getString(i+1)),8*1024*1024);
                 org.json.JSONObject active=manifest.optJSONObject("player_models");
                 org.json.JSONObject available=manifest.optJSONObject("available_player_models");
                 if(available==null)available=active;
