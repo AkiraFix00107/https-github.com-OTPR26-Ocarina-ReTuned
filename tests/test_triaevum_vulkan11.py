@@ -22,6 +22,19 @@ void GfxRenderingAPIVulkan::CreateNativePicaRenderPass() {
         std::vector<VkAttachmentDescription2> attachments;
         VkSubpassDescriptionDepthStencilResolve depthResolve{};
         VkSubpassDescription2 subpass{};
+        const uint32_t resolveBase = 1U;
+        std::array<VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> colorReferences{};
+        std::array<VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> resolveReferences{};
+        for (uint32_t index = 0; index < Oot3d::kPicaColorAttachmentCount; ++index) {
+            colorReferences[index] = { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2, nullptr, index,
+                                       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                       VK_IMAGE_ASPECT_COLOR_BIT };
+            resolveReferences[index] = { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2, nullptr, resolveBase + index,
+                                         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                         VK_IMAGE_ASPECT_COLOR_BIT };
+        }
+        subpass.pColorAttachments = colorReferences.data();
+        subpass.pResolveAttachments = multisampled ? resolveReferences.data() : nullptr;
         subpass.pNext = multisampled ? &depthResolve : nullptr;
         std::array<VkSubpassDependency2, 2> dependencies{};
         VkRenderPassCreateInfo2 info{};
@@ -79,6 +92,21 @@ class TriaevumVulkan11Patch(unittest.TestCase):
             self.assertIn('vkCreateRenderPass2KHR(native PICA)', patched_pica)
             self.assertIn('vkCreateRenderPass(mDevice, &legacyInfo', patched_pica)
             self.assertIn('mNativePicaSampleCount = VK_SAMPLE_COUNT_1_BIT;', patched_pica)
+            self.assertIn('const std::vector<VkAttachmentReference> inputReferences =', patched_pica)
+            self.assertIn('const std::vector<VkAttachmentReference> colorReferences =', patched_pica)
+            self.assertIn('const std::vector<VkAttachmentReference> resolveReferences =', patched_pica)
+            self.assertIn(
+                'result.push_back({references[index].attachment, references[index].layout});',
+                patched_pica)
+            self.assertIn('VkAttachmentReference depthStencilReference{};', patched_pica)
+            self.assertIn('depthStencilReference = {reference.attachment, reference.layout};', patched_pica)
+            self.assertIn('VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> colorReferences2{};', patched_pica)
+            self.assertIn('VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> resolveReferences2{};', patched_pica)
+            self.assertIn('subpass.pColorAttachments = colorReferences2.data();', patched_pica)
+            self.assertIn('subpass.pResolveAttachments = multisampled ? resolveReferences2.data() : nullptr;', patched_pica)
+            self.assertNotIn('std::vector<VkAttachmentReference2> inputReferences', patched_pica)
+            self.assertNotIn('std::vector<VkAttachmentReference2> colorReferences', patched_pica)
+            self.assertNotIn('std::vector<VkAttachmentReference2> resolveReferences', patched_pica)
             self.assertNotIn('native PICA requires Vulkan vkCreateRenderPass2', patched_pica)
             self.assertIn('if (supportsDepthResolve)', patched_device)
             self.assertIn('hasRenderPass2Extension && hasDepthResolveExtension', patched_device)

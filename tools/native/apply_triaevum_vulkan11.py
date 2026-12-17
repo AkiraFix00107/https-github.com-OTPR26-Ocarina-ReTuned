@@ -7,6 +7,34 @@ def patch_native_pica_render_pass(root):
     source_path = Path(root) / 'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica.cpp'
     source = source_path.read_text()
 
+    reference_renames = (
+        (
+            'std::array<VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> colorReferences{};',
+            'std::array<VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> colorReferences2{};',
+        ),
+        (
+            'colorReferences[index] = { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2, nullptr, index,',
+            'colorReferences2[index] = { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2, nullptr, index,',
+        ),
+        (
+            'std::array<VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> resolveReferences{};',
+            'std::array<VkAttachmentReference2, Oot3d::kPicaColorAttachmentCount> resolveReferences2{};',
+        ),
+        (
+            'resolveReferences[index] = { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2, nullptr, resolveBase + index,',
+            'resolveReferences2[index] = { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2, nullptr, resolveBase + index,',
+        ),
+        ('subpass.pColorAttachments = colorReferences.data();',
+         'subpass.pColorAttachments = colorReferences2.data();'),
+        ('subpass.pResolveAttachments = multisampled ? resolveReferences.data() : nullptr;',
+         'subpass.pResolveAttachments = multisampled ? resolveReferences2.data() : nullptr;'),
+    )
+    for before, after in reference_renames:
+        if after not in source:
+            if source.count(before) != 1:
+                raise ValueError('Native PICA Vulkan 1.1 reference context changed')
+            source = source.replace(before, after, 1)
+
     lookup = (
         '    const auto createRenderPass2 = reinterpret_cast<PFN_vkCreateRenderPass2>(\n'
         '        vkGetDeviceProcAddr(mDevice, "vkCreateRenderPass2"));\n'
@@ -84,23 +112,23 @@ def patch_native_pica_render_pass(root):
         '            }\n'
         '            return result;\n'
         '        };\n'
-        '        const auto inputReferences = convertReferences(subpass.inputAttachmentCount,\n'
-        '                                                       subpass.pInputAttachments);\n'
-        '        const auto colorReferences = convertReferences(subpass.colorAttachmentCount,\n'
-        '                                                       subpass.pColorAttachments);\n'
-        '        const auto resolveReferences = subpass.pResolveAttachments == nullptr\n'
+        '        const std::vector<VkAttachmentReference> inputReferences =\n'
+        '            convertReferences(subpass.inputAttachmentCount, subpass.pInputAttachments);\n'
+        '        const std::vector<VkAttachmentReference> colorReferences =\n'
+        '            convertReferences(subpass.colorAttachmentCount, subpass.pColorAttachments);\n'
+        '        const std::vector<VkAttachmentReference> resolveReferences = subpass.pResolveAttachments == nullptr\n'
         '            ? std::vector<VkAttachmentReference>{}\n'
         '            : convertReferences(subpass.colorAttachmentCount, subpass.pResolveAttachments);\n'
-        '        VkAttachmentReference legacyDepthReference{};\n'
-        '        const VkAttachmentReference* legacyDepthReferencePointer = nullptr;\n'
+        '        VkAttachmentReference depthStencilReference{};\n'
+        '        const VkAttachmentReference* depthStencilReferencePointer = nullptr;\n'
         '        if (subpass.pDepthStencilAttachment != nullptr) {\n'
         '            const auto& reference = *subpass.pDepthStencilAttachment;\n'
         '            if (reference.pNext != nullptr) {\n'
         '                throw std::runtime_error(\n'
         '                    "native PICA Vulkan 1.1 render-pass fallback cannot translate depth-reference extensions");\n'
         '            }\n'
-        '            legacyDepthReference = {reference.attachment, reference.layout};\n'
-        '            legacyDepthReferencePointer = &legacyDepthReference;\n'
+        '            depthStencilReference = {reference.attachment, reference.layout};\n'
+        '            depthStencilReferencePointer = &depthStencilReference;\n'
         '        }\n'
         '        VkSubpassDescription legacySubpass{};\n'
         '        legacySubpass.flags = subpass.flags;\n'
@@ -111,7 +139,7 @@ def patch_native_pica_render_pass(root):
         '        legacySubpass.pColorAttachments = colorReferences.data();\n'
         '        legacySubpass.pResolveAttachments = subpass.pResolveAttachments == nullptr\n'
         '            ? nullptr : resolveReferences.data();\n'
-        '        legacySubpass.pDepthStencilAttachment = legacyDepthReferencePointer;\n'
+        '        legacySubpass.pDepthStencilAttachment = depthStencilReferencePointer;\n'
         '        legacySubpass.preserveAttachmentCount = subpass.preserveAttachmentCount;\n'
         '        legacySubpass.pPreserveAttachments = subpass.pPreserveAttachments;\n'
         '        std::vector<VkSubpassDependency> legacyDependencies;\n'
