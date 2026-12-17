@@ -29,7 +29,7 @@ inline constexpr std::array<TouchControl,16> TouchLayout{{
  {TouchAction::X,"X",.82f,.58f,.052f},{TouchAction::Y,"Y",.91f,.47f,.052f},
  {TouchAction::Target,"ZL",.25f,.12f,.047f},{TouchAction::Shield,"ZR",.75f,.12f,.047f},
  {TouchAction::ItemI,"L",.12f,.12f,.047f},{TouchAction::ItemII,"R",.88f,.12f,.047f},
- {TouchAction::Inventory,"Start",.44f,.90f,.044f},{TouchAction::Settings,"Settings",.56f,.90f,.044f},
+ {TouchAction::Inventory,"Inicio",.44f,.90f,.044f},{TouchAction::Settings,"Ajustes",.56f,.90f,.044f},
  {TouchAction::Up,"^",.14f,.28f,.038f},{TouchAction::Down,"v",.14f,.44f,.038f},
  {TouchAction::Left,"<",.095f,.36f,.038f},{TouchAction::Right,">",.185f,.36f,.038f},
  {TouchAction::Move,"",.16f,.72f,.12f},{TouchAction::Look,"",.65f,.72f,.095f}

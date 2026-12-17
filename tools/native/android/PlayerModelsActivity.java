@@ -33,24 +33,24 @@ public final class PlayerModelsActivity extends Activity {
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         int padding = Math.round(24 * getResources().getDisplayMetrics().density);
         panel.setPadding(padding,padding,padding,padding); scroll.addView(panel); setContentView(scroll);
-        TextView title = new TextView(this); title.setText("Models — Player appearance");
+        TextView title = new TextView(this); title.setText("Modelos — Aspecto del personaje");
         title.setTextColor(Color.WHITE); InterfaceTypography.heading(title); panel.addView(title);
         message = new TextView(this); message.setTextColor(Color.WHITE); InterfaceTypography.body(message);
-        message.setText("Import an OoT human player-model PAK or ZOBJ for child or adult Link. Scripts, custom animations, and sounds are not imported. Your saves and textures stay unchanged.");
+        message.setText("Importa un modelo PAK o ZOBJ de un personaje humano de OoT para Link niño o adulto. No se importan scripts, animaciones personalizadas ni sonidos. Tus partidas y texturas no cambiarán.");
         panel.addView(message);
         age = new RadioGroup(this); age.setOrientation(RadioGroup.HORIZONTAL);
         for(int i=0;i<2;i++) {
-            RadioButton choice=new RadioButton(this); choice.setId(i+1); choice.setText(i==0?"Child":"Adult");
+            RadioButton choice=new RadioButton(this); choice.setId(i+1); choice.setText(i==0?"Niño":"Adulto");
             choice.setTextColor(Color.WHITE); InterfaceTypography.body(choice);
             age.addView(choice,new RadioGroup.LayoutParams(0,-2,1));
         }
         age.check(1); panel.addView(age);
         age.setOnCheckedChangeListener((group,id)->refreshSelection());
-        TextView label=new TextView(this);label.setText("Player model");label.setTextColor(Color.WHITE);
+        TextView label=new TextView(this);label.setText("Modelo del personaje");label.setTextColor(Color.WHITE);
         InterfaceTypography.body(label);panel.addView(label);
         modelMode=new Spinner(this,Spinner.MODE_DROPDOWN);
         ArrayAdapter<String> models=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Original Link","PAK Importer"}) {
+                new String[]{"Link original","Importar PAK"}) {
             private android.view.View style(android.view.View view) {
                 TextView text=(TextView)view;text.setTextColor(Color.WHITE);text.setBackgroundColor(Color.rgb(24,34,48));
                 InterfaceTypography.body(text);return text;
@@ -65,12 +65,12 @@ public final class PlayerModelsActivity extends Activity {
         modelMode.setAdapter(models);modelMode.setPopupBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.rgb(24,34,48)));
         panel.addView(modelMode);
         importedName=new TextView(this);importedName.setTextColor(Color.WHITE);InterfaceTypography.body(importedName);panel.addView(importedName);
-        importButton=button(panel,"Import PAK file",()->{
+        importButton=button(panel,"Importar archivo PAK",()->{
             selectedAge=role();
             try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
                 .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .putExtra(DocumentsContract.EXTRA_INITIAL_URI,DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:Download")),PICK); }
-            catch (RuntimeException error) { message.setText("No file browser is available."); }
+            catch (RuntimeException error) { message.setText("No hay ningún explorador de archivos disponible."); }
         });
         modelMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(AdapterView<?> parent) { }
@@ -79,11 +79,11 @@ public final class PlayerModelsActivity extends Activity {
                 importButton.setVisibility(position==1?android.view.View.VISIBLE:android.view.View.GONE);
                 boolean imported=position==1;
                 if(imported==currentImported)return;
-                if(imported&&!hasImported) { importedName.setText("No PAK model imported for this age. Choose Import PAK file.");return; }
+                if(imported&&!hasImported) { importedName.setText("No se ha importado un modelo PAK para esta edad. Elige Importar archivo PAK.");return; }
                 run(null,role(),imported);
             }
         });
-        button(panel,"Return to Ocarina ReTuned",this::leave);
+        button(panel,"Volver a Ocarina ReTuned",this::leave);
         refreshSelection();
     }
     private Button button(LinearLayout panel,String label,Runnable action) {
@@ -98,7 +98,7 @@ public final class PlayerModelsActivity extends Activity {
     }
     private void run(Intent selection,String role) { run(selection,role,false); }
     private void run(Intent selection,String role,boolean useImported) {
-        if(busy)return; setBusy(true); message.setText("Preparing player-model import…");
+        if(busy)return; setBusy(true); message.setText("Preparando la importación del modelo…");
         new Thread(()->{
             File input = null;
             try {
@@ -123,11 +123,11 @@ public final class PlayerModelsActivity extends Activity {
                 if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));
                 Python.getInstance().getModule("retuned_models_entry").callAttr("change",kit.getAbsolutePath(),
                     root.getAbsolutePath(),nativeData.getAbsolutePath(),input==null?null:input.getAbsolutePath(),role,useImported);
-                runOnUiThread(()->{refreshSelection();message.setText(selection==null?(useImported?"Imported model selected.":"Original Link selected. Your PAK is retained."):"Player model imported. Return to the app to try it.");});
+                runOnUiThread(()->{refreshSelection();message.setText(selection==null?(useImported?"Modelo importado seleccionado.":"Se seleccionó Link original. Se conserva tu archivo PAK."):"Modelo importado. Vuelve a la aplicación para probarlo.");});
                 }
             } catch(Exception error) {
                 // Python tracebacks may contain private paths. Keep them out of UI reports.
-                runOnUiThread(()->message.setText("Model import could not finish. Choose a supported OoT child/adult human model. Your previous game setup is unchanged."));
+                runOnUiThread(()->message.setText("No se pudo completar la importación. Elige un modelo humano compatible de OoT para Link niño o adulto. La configuración anterior no ha cambiado."));
             } finally {
                 if(input!=null)input.delete();
                 runOnUiThread(()->setBusy(false));
@@ -141,7 +141,7 @@ public final class PlayerModelsActivity extends Activity {
     }
     private void refreshSelection() {
         if(modelMode==null)return;
-        refreshing=true;currentImported=false;hasImported=false;String name="No PAK model imported for this age.";
+        refreshing=true;currentImported=false;hasImported=false;String name="No se ha importado un modelo PAK para esta edad.";
         try {
             File root=PreparedGameStorage.rootOrThrow(this);
             org.json.JSONArray args=readJson(new File(root,"native-launch.json"),1024*1024).getJSONArray("arguments");
@@ -160,11 +160,11 @@ public final class PlayerModelsActivity extends Activity {
                         if(!data.getCanonicalPath().startsWith(new File(root,"player-models").getCanonicalPath()+File.separator))throw new IOException("Invalid model settings");
                         name=readJson(new File(data,"import.json"),32768).getJSONObject("conversion").optString("source_name","Imported PAK model");
                     }
-                    name="Imported: "+name.substring(0,Math.min(256,name.length()));
+                    name="Importado: "+name.substring(0,Math.min(256,name.length()));
                 }
                 break;
             }
-        } catch(Exception error) { name="Model status is unavailable. Return to startup and try again."; }
+        } catch(Exception error) { name="El estado del modelo no está disponible. Vuelve al inicio e inténtalo de nuevo."; }
         modelMode.setSelection(currentImported?1:0);importedName.setText(name);
         importButton.setVisibility(currentImported?android.view.View.VISIBLE:android.view.View.GONE);
         refreshing=false;

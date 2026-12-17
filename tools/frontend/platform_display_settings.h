@@ -20,8 +20,8 @@ void DrawPlatformDisplaySettings(const Config& config, Toggle toggle) {
     if (!DuoProbeRequested() || !DuoDisplay.Available()) return;
     int mode = DuoDisplay.Preference() == ScreenPreference::Dual ? 1 : 0;
 #endif
-    ImGui::SeparatorText("Display");
-    if (ImGui::Combo("Screen mode", &mode, "Single\0Dual\0")) {
+    ImGui::SeparatorText("Pantalla");
+    if (ImGui::Combo("Modo de pantalla", &mode, "Una pantalla\0Dos pantallas\0")) {
 #ifdef RETUNED_ANDROID_DISPLAY_SETTINGS
         AndroidDualSelected = mode == 1;
         AndroidLowerTouch = 0;
@@ -33,7 +33,7 @@ void DrawPlatformDisplaySettings(const Config& config, Toggle toggle) {
     }
     if (mode == 1) {
         bool panel = LowerEquipmentPanelEnabled.load();
-        if (toggle("Bottom equipment panel", &panel)) {
+        if (toggle("Panel inferior de equipo", &panel)) {
             LowerEquipmentPanelEnabled = panel;
 #ifdef RETUNED_ANDROID_DISPLAY_SETTINGS
             AndroidLowerTouch = 0;
@@ -41,13 +41,13 @@ void DrawPlatformDisplaySettings(const Config& config, Toggle toggle) {
             config->SetBool("Interface.DualEquipmentPanel", panel);
             config->Save();
         }
-        ImGui::TextWrapped("Uses spare space below the 4:3 game picture. Best on taller secondary displays, like the AYN Thor.");
+        ImGui::TextWrapped("Usa el espacio libre debajo de la imagen 4:3 del juego. Ideal para pantallas secundarias más altas, como AYN Thor.");
     }
 #ifdef RETUNED_ANDROID_DISPLAY_SETTINGS
     if (mode == 1 && !AndroidLowerAvailable.load())
-        ImGui::TextWrapped("Dual screen uses a connected second display. Using Single until it is available.");
+        ImGui::TextWrapped("El modo de dos pantallas requiere una pantalla secundaria conectada. Se usará una pantalla hasta que esté disponible.");
     if (AndroidDualSelected.load() != AndroidGuestDualActive.load())
-        ImGui::TextWrapped("Screen mode changes after closing game menus and returning to gameplay.");
+        ImGui::TextWrapped("El modo de pantalla cambiará al cerrar los menús y volver al juego.");
 #endif
 #endif
 }

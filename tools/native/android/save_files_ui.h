@@ -14,10 +14,10 @@ inline void OpenAndroidSaveFiles(const char* action){
  env->DeleteLocalRef(value);env->DeleteLocalRef(type);env->DeleteLocalRef(activity);
 }
 inline void DrawAndroidRomPreparation(){
- ImGui::SeparatorText("Game preparation");
- ImGui::TextWrapped("Prepare your ROM again to apply the latest game fixes and features. Your saves, settings, and textures are preserved.");
+ ImGui::SeparatorText("Preparación del juego");
+ ImGui::TextWrapped("Vuelve a preparar la ROM para aplicar las últimas correcciones y funciones. Se conservarán tus partidas, ajustes y texturas.");
  ImGui::BeginDisabled(!StartupVisible);
- if(ImGui::Button("Update game preparation")){
+ if(ImGui::Button("Actualizar preparación del juego")){
   auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
   if(env&&activity){
    auto type=env->GetObjectClass(activity);auto method=env->GetMethodID(type,"retunedOpenRomPreparation","()V");
@@ -27,10 +27,10 @@ inline void DrawAndroidRomPreparation(){
   }
  }
  ImGui::EndDisabled();
- if(!StartupVisible)ImGui::TextWrapped("Save your game and reopen the app, then choose this option before starting gameplay.");
+ if(!StartupVisible)ImGui::TextWrapped("Guarda la partida y vuelve a abrir la aplicación; después elige esta opción antes de empezar a jugar.");
 }
 inline void DrawAndroidGraphicsDriver(){
- ImGui::SeparatorText("Graphics driver");
+ ImGui::SeparatorText("Controlador gráfico");
  auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
  if(!env||!activity)return;
  auto type=env->GetObjectClass(activity);
@@ -41,21 +41,21 @@ inline void DrawAndroidGraphicsDriver(){
  if(value)env->DeleteLocalRef(value);
  ImGui::BeginDisabled(!StartupVisible);
  auto action=[&](const char* method){auto callback=env->GetMethodID(type,method,"()V");if(callback)env->CallVoidMethod(activity,callback);if(env->ExceptionCheck())env->ExceptionClear();};
- if(ImGui::Button("Choose custom driver"))action("retunedOpenGraphicsDriver");
- if(ImGui::Button("Use system driver"))action("retunedUseSystemDriver");
+ if(ImGui::Button("Elegir controlador personalizado"))action("retunedOpenGraphicsDriver");
+ if(ImGui::Button("Usar controlador del sistema"))action("retunedUseSystemDriver");
  auto pending=env->GetMethodID(type,"retunedDriverNeedsRestart","()Z");
  bool restart=pending&&env->CallBooleanMethod(activity,pending);
  if(env->ExceptionCheck())env->ExceptionClear();
- if(restart&&ImGui::Button("Restart to apply"))action("retunedRestartForDriver");
+ if(restart&&ImGui::Button("Reiniciar para aplicar"))action("retunedRestartForDriver");
  ImGui::EndDisabled();
- ImGui::TextWrapped("The system Vulkan driver is used by default; custom drivers are optional. The renderer supports Vulkan 1.1 and uses newer features only when available. Mali support is experimental and has not been hardware-tested.");
+ ImGui::TextWrapped("Se usa el controlador Vulkan del sistema de forma predeterminada; los controladores personalizados son opcionales. El renderizador admite Vulkan 1.1 y solo usa funciones más recientes cuando están disponibles. La compatibilidad con Mali es experimental.");
  env->DeleteLocalRef(type);env->DeleteLocalRef(activity);
 }
 inline void DrawAndroidMods(){
- ImGui::SeparatorText("Player appearance");
- ImGui::TextWrapped("Import human player-model PAKs for child or adult Link, or restore the original model.");
+ ImGui::SeparatorText("Aspecto del personaje");
+ ImGui::TextWrapped("Importa archivos PAK de modelos para Link niño o adulto, o restaura el modelo original.");
  ImGui::BeginDisabled(!StartupVisible);
- if(ImGui::Button("PAK Importer")){
+ if(ImGui::Button("Importar PAK")){
   auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
   auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
   if(env&&activity){
@@ -67,10 +67,10 @@ inline void DrawAndroidMods(){
   }
  }
  ImGui::EndDisabled();
- if(!StartupVisible)ImGui::TextWrapped("Save your game and reopen the app to import or change player models before gameplay.");
+ if(!StartupVisible)ImGui::TextWrapped("Guarda la partida y vuelve a abrir la aplicación para importar o cambiar modelos antes de jugar.");
 }
 inline void DrawAndroidSaveFiles(){
- ImGui::TextWrapped("Transfer ordinary Citra/Azahar game saves or select a folder for Syncthing. Save states are separate.");
+ ImGui::TextWrapped("Transfiere partidas normales de Citra/Azahar o elige una carpeta para Syncthing. Los estados de guardado son independientes.");
  auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
  if(env&&activity){
   auto type=env->GetObjectClass(activity);auto method=env->GetMethodID(type,"retunedSaveFilesStatus","()Ljava/lang/String;");
@@ -79,12 +79,12 @@ inline void DrawAndroidSaveFiles(){
   else if(value){const char* text=env->GetStringUTFChars(value,nullptr);if(text){if(*text)ImGui::TextWrapped("%s",text);env->ReleaseStringUTFChars(value,text);}}
   if(value)env->DeleteLocalRef(value);env->DeleteLocalRef(type);env->DeleteLocalRef(activity);
  }
- if(!StartupVisible)ImGui::TextWrapped("Save your game, then reopen the app to import saves or change the save folder before starting gameplay.");
+ if(!StartupVisible)ImGui::TextWrapped("Guarda la partida y vuelve a abrir la aplicación para importarla o cambiar la carpeta antes de jugar.");
  ImGui::BeginDisabled(!StartupVisible);
- if(ImGui::Button("Import saves"))OpenAndroidSaveFiles("import");
- if(ImGui::Button("Export saves"))OpenAndroidSaveFiles("export");
- if(ImGui::Button("Custom save folder"))OpenAndroidSaveFiles("folder");
- if(ImGui::Button("Manage save files"))OpenAndroidSaveFiles("");
+ if(ImGui::Button("Importar partidas"))OpenAndroidSaveFiles("import");
+ if(ImGui::Button("Exportar partidas"))OpenAndroidSaveFiles("export");
+ if(ImGui::Button("Carpeta personalizada"))OpenAndroidSaveFiles("folder");
+ if(ImGui::Button("Administrar partidas"))OpenAndroidSaveFiles("");
  ImGui::EndDisabled();
 }
 }

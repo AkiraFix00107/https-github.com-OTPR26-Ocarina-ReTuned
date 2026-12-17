@@ -10,21 +10,21 @@ public final class StartupDiagnosticsActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(24,24,24,24);
-        TextView title = new TextView(this); title.setText("Ocarina ReTuned diagnostics"); InterfaceTypography.heading(title); root.addView(title);
-        TextView help = new TextView(this); help.setText("If the app closed unexpectedly, copy this report into your issue. Nothing is sent automatically. Your ROM and saves are unchanged."); InterfaceTypography.body(help); root.addView(help);
+        TextView title = new TextView(this); title.setText("Diagnóstico de Ocarina ReTuned"); InterfaceTypography.heading(title); root.addView(title);
+        TextView help = new TextView(this); help.setText("Si la aplicación se cerró inesperadamente, copia este informe en tu incidencia. No se envía nada automáticamente. La ROM y las partidas no se modifican."); InterfaceTypography.body(help); root.addView(help);
         String report = StartupDiagnostics.report(this);
         ScrollView scroll = new ScrollView(this); TextView text = new TextView(this); text.setText(report); text.setTypeface(android.graphics.Typeface.MONOSPACE); text.setTextSize(13); text.setTextIsSelectable(true); scroll.addView(text); root.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
-        Button copy = new Button(this); copy.setText("Copy report"); InterfaceTypography.button(copy,false); copy.setOnClickListener(v -> { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Startup report", report)); Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show(); }); root.addView(copy);
-        Button retry = new Button(this); retry.setText("Continue to app"); InterfaceTypography.button(retry,false); retry.setOnClickListener(v -> {
+        Button copy = new Button(this); copy.setText("Copiar informe"); InterfaceTypography.button(copy,false); copy.setOnClickListener(v -> { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Informe de inicio", report)); Toast.makeText(this,"Informe copiado",Toast.LENGTH_SHORT).show(); }); root.addView(copy);
+        Button retry = new Button(this); retry.setText("Continuar a la aplicación"); InterfaceTypography.button(retry,false); retry.setOnClickListener(v -> {
             boolean logsCleared = StartupDiagnostics.clearNativeStderr(this);
             StartupDiagnostics.prefs(this).edit().putBoolean("pending",false).commit();
-            if (!logsCleared) Toast.makeText(this,"Previous native stderr could not be cleared; diagnostics may reopen.",Toast.LENGTH_LONG).show();
+            if (!logsCleared) Toast.makeText(this,"No se pudo borrar el registro nativo anterior; el diagnóstico podría volver a mostrarse.",Toast.LENGTH_LONG).show();
             startActivity(new Intent(this,TriAevumActivity.class)); finish();
         }); root.addView(retry);
         TextView driverStatus = new TextView(this); driverStatus.setText(GraphicsDriver.status(this)); InterfaceTypography.body(driverStatus); root.addView(driverStatus);
-        Button driver = new Button(this); driver.setText("Choose custom driver"); InterfaceTypography.button(driver,false);
+        Button driver = new Button(this); driver.setText("Elegir controlador gráfico personalizado"); InterfaceTypography.button(driver,false);
         driver.setOnClickListener(v -> GraphicsDriver.choose(this)); root.addView(driver);
-        Button system = new Button(this); system.setText("Use system driver"); InterfaceTypography.button(system,false);
+        Button system = new Button(this); system.setText("Usar controlador del sistema"); InterfaceTypography.button(system,false);
         system.setOnClickListener(v -> {GraphicsDriver.useSystem(this);driverStatus.setText(GraphicsDriver.status(this));}); root.addView(system);
         setContentView(root);
     }

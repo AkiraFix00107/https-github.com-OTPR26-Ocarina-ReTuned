@@ -198,12 +198,12 @@ inline void DrawTouch(bool settingsVisible) {
  ImGui::GetIO().FontGlobalScale=previousScale;
 }
 inline void DrawTouchSettings() {
- if(!TouchPlatform()){ImGui::TextWrapped("Touch controls are available on iPhone, iPad and Android.");return;}
+ if(!TouchPlatform()){ImGui::TextWrapped("Los controles táctiles están disponibles en iPhone, iPad y Android.");return;}
  auto config=Ship::Context::GetRawInstance()->GetConfig();
  bool commit=false,enabled=TouchEnabled.load(),floating=TouchFloating.load();
- if(Toggle("Show touch controls",&enabled)){TouchVisibility.Configure(enabled);commit=true;}
+ if(Toggle("Mostrar controles táctiles",&enabled)){TouchVisibility.Configure(enabled);commit=true;}
 #ifdef __ANDROID__
- if(ImGui::Button("Edit touch layout")) {
+ if(ImGui::Button("Editar distribución táctil")) {
   auto* env=static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
   auto activity=static_cast<jobject>(SDL_AndroidGetActivity());
   if(env&&activity) {
@@ -214,43 +214,43 @@ inline void DrawTouchSettings() {
    env->DeleteLocalRef(type);env->DeleteLocalRef(activity);
   }
  }
- ImGui::TextWrapped("Drag controls to move them; pinch to resize. Single-screen and dual-screen layouts are saved separately. Map toggles the minimap without extra shoulder buttons.");
+ ImGui::TextWrapped("Arrastra los controles para moverlos y pellizca para cambiar su tamaño. Las distribuciones de una y dos pantallas se guardan por separado. Mapa activa el minimapa sin usar botones adicionales.");
 #endif
 #if defined(__APPLE__) && TARGET_OS_IOS && !TARGET_OS_TV
- if(ImGui::Button("Edit touch layout"))RetunedIOS_EditTouchLayout();
- ImGui::TextWrapped("Drag controls to move them; pinch to resize. Single-screen and dual-screen layouts are saved separately. Map toggles the minimap without extra shoulder buttons.");
+ if(ImGui::Button("Editar distribución táctil"))RetunedIOS_EditTouchLayout();
+ ImGui::TextWrapped("Arrastra los controles para moverlos y pellizca para cambiar su tamaño. Las distribuciones de una y dos pantallas se guardan por separado. Mapa activa el minimapa sin usar botones adicionales.");
 #endif
  float size=TouchSize.load();
- if(ImGui::SliderFloat("Control size",&size,.75f,1.25f,"%.2fx"))TouchSize=size;
+ if(ImGui::SliderFloat("Tamaño de los controles",&size,.75f,1.25f,"%.2fx"))TouchSize=size;
  commit|=ImGui::IsItemDeactivatedAfterEdit();
  bool labels=TouchShoulderLabels.load(),drag=TouchDragLook.load();
- if(Toggle("Shoulder labels",&labels)){TouchShoulderLabels=labels;commit=true;}
- if(Toggle("Drag to look",&drag)){TouchDragLook=drag;commit=true;}
- ImGui::TextWrapped("Drag to look replaces the Look stick with swiping on the right side. Buttons keep priority. Individual sizes multiply Control size.");
- ImGui::SliderFloat("Opacity",&TouchOpacity,.1f,.75f,"%.2f");commit|=ImGui::IsItemDeactivatedAfterEdit();
- if(Toggle("Floating movement stick",&floating)){TouchFloating=floating;commit=true;}
+ if(Toggle("Etiquetas de los botones superiores",&labels)){TouchShoulderLabels=labels;commit=true;}
+ if(Toggle("Deslizar para mirar",&drag)){TouchDragLook=drag;commit=true;}
+ ImGui::TextWrapped("Deslizar para mirar sustituye el control de cámara por gestos en el lado derecho. Los botones tienen prioridad. Los tamaños individuales se multiplican por el tamaño general.");
+ ImGui::SliderFloat("Opacidad",&TouchOpacity,.1f,.75f,"%.2f");commit|=ImGui::IsItemDeactivatedAfterEdit();
+ if(Toggle("Joystick de movimiento flotante",&floating)){TouchFloating=floating;commit=true;}
  int layout=TouchFaceLayout.load();
- if(ImGui::Combo("Face-button layout",&layout,"Nintendo\0Xbox\0GameCube\0")){TouchFaceLayout=layout;commit=true;}
+ if(ImGui::Combo("Distribución de botones frontales",&layout,"Nintendo\0Xbox\0GameCube\0")){TouchFaceLayout=layout;commit=true;}
  bool icons=TouchHudRequested.load();
- if(Toggle("Item icons on touch controls",&icons)){TouchHudRequested=icons;commit=true;}
+ if(Toggle("Iconos de objetos en controles táctiles",&icons)){TouchHudRequested=icons;commit=true;}
  float iconOpacity=TouchIconOpacity.load();
- if(ImGui::SliderFloat("Item icon opacity",&iconOpacity,0.f,1.f,"%.2f"))TouchIconOpacity=iconOpacity;
+ if(ImGui::SliderFloat("Opacidad de iconos de objetos",&iconOpacity,0.f,1.f,"%.2f"))TouchIconOpacity=iconOpacity;
  commit|=ImGui::IsItemDeactivatedAfterEdit();
  bool extras=TouchExtraShoulders.load();
- if(Toggle("Show ZL / ZR",&extras)){TouchExtraShoulders=extras;commit=true;}
+ if(Toggle("Mostrar ZL / ZR",&extras)){TouchExtraShoulders=extras;commit=true;}
  if(extras) {
-  constexpr const char* labels[]={"Unassigned","A","B","X","Y","Targeting","Shield","Inventory","D-pad up","D-pad down","D-pad left","D-pad right"};
+  constexpr const char* labels[]={"Sin asignar","A","B","X","Y","Apuntar","Escudo","Inventario","Cruceta arriba","Cruceta abajo","Cruceta izquierda","Cruceta derecha"};
   constexpr int actions[]={-1,0,1,2,3,4,5,8,10,11,12,13};
   auto assign=[&](const char* label,std::atomic<int>& stored){
    int selected=0;for(int i=0;i<12;++i)if(actions[i]==stored.load())selected=i;
    if(ImGui::Combo(label,&selected,labels,12)){stored=actions[selected];commit=true;}
   };
-  assign("ZL action",TouchZLAction);
-  ImGui::BeginDisabled(TouchManualJumpMode.load()!=0);assign("ZR action",TouchZRAction);ImGui::EndDisabled();
+  assign("Acción de ZL",TouchZLAction);
+  ImGui::BeginDisabled(TouchManualJumpMode.load()!=0);assign("Acción de ZR",TouchZRAction);ImGui::EndDisabled();
  }
- if(TouchManualJumpMode.load()!=0)ImGui::TextWrapped(TouchManualJumpMode.load()==2?"Manual jump: X jumps; ZR uses the X item. ZR is shown automatically.":"Manual jump: ZR jumps and is shown automatically.");
- ImGui::TextWrapped("The visibility button appears only when touch controls are enabled. It temporarily hides or restores the controls without changing this setting.");
- ImGui::Spacing();ImGui::TextWrapped("L: targeting. R: shield. D-pad: item shortcuts. Start: inventory. Settings: app options.");
+ if(TouchManualJumpMode.load()!=0)ImGui::TextWrapped(TouchManualJumpMode.load()==2?"Salto manual: X salta; ZR usa el objeto de X. ZR se muestra automáticamente.":"Salto manual: ZR salta y se muestra automáticamente.");
+ ImGui::TextWrapped("El botón de visibilidad aparece cuando los controles táctiles están activados. Oculta o muestra temporalmente los controles sin cambiar este ajuste.");
+ ImGui::Spacing();ImGui::TextWrapped("L: apuntar. R: escudo. Cruceta: accesos directos a objetos. Inicio: inventario. Ajustes: opciones de la aplicación.");
  if(commit){
   {std::lock_guard lock(TouchMutex);NativeTouch.Reset();}
   config->SetBool("Touch.ShoulderLabels",TouchShoulderLabels.load());config->SetBool("Touch.DragLook",TouchDragLook.load());

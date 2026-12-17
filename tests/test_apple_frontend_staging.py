@@ -30,7 +30,7 @@ class AppleFrontendStagingTests(unittest.TestCase):
             self.assertNotEqual(rejected.returncode, 0)
             self.assertIn(b'Compiled display settings missing', rejected.stderr)
             self.assertEqual(info.read_bytes(), original)
-            (app / 'Game').write_bytes(b'Screen mode\0Bottom equipment panel\0')
+            (app / 'Game').write_bytes('Modo de pantalla\0Panel inferior de equipo\0'.encode())
             subprocess.run(command, cwd=root, check=True, capture_output=True)
             self.assertEqual(plistlib.loads(info.read_bytes())['CFBundleDisplayName'],
                              'Ocarina ReTuned')

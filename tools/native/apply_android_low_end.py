@@ -27,6 +27,11 @@ def apply(root):
     _apply_patch(root, patch)
 
     runtime = root / 'runtime/three_ds_recomp'
+    graphics_defaults = (runtime / 'include/fast/oot3d/graphics_settings.h').read_text()
+    if ('bool LoadCustomTextures = false;' not in graphics_defaults or
+            'float InternalResolutionScale = 1.0F;' not in graphics_defaults):
+        raise ValueError('Android low-end graphics defaults changed unexpectedly')
+
     shutil.rmtree(runtime / 'src/fast/immerse', ignore_errors=True)
     for relative in (
         'include/fast/oot3d/immerse_module_loader.h',

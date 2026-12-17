@@ -180,7 +180,7 @@ index ebbc0a91..946fc278 100644
      uint32_t OutputHeight = 720;
      uint32_t RefreshRate = 60;
 -    float InternalResolutionScale = 1.0F;
-+    float InternalResolutionScale = 1.5F;
++    float InternalResolutionScale = 1.0F;
      AntiAliasingMode AntiAliasing = AntiAliasingMode::Off;
      uint8_t MsaaSamples = 1;
      float TaaHistoryWeight = 0.90F;
@@ -209,7 +209,7 @@ index 691592a1..4e33680b 100644
  
  // The smallest internal scale: an upscaler's Ultra Performance renders a third
 -// of the output per axis. The user's own render scale stays within 0.5-2.
-+// of the output per axis. The user's manual render scale is 1.50-5.00.
++// of the output per axis. The user's manual render scale is 1.00-5.00.
  inline constexpr float kMinimumUpscalerRenderScale = 1.0F / 3.0F;
  
  // An upscaler renders its output divided by its quality's factor, so its
@@ -218,7 +218,7 @@ index 691592a1..4e33680b 100644
          return std::clamp(1.0F / UpscalerScalingFactor(settings.UpscalerMode),
                            kMinimumUpscalerRenderScale, 1.0F);
 -    return std::clamp(settings.InternalResolutionScale, 0.5F, 2.0F);
-+    return std::clamp(settings.InternalResolutionScale, 1.5F, 5.0F);
++    return std::clamp(settings.InternalResolutionScale, 1.0F, 5.0F);
  }
  
  [[nodiscard]] inline RenderExtent ScaleRenderExtent(
@@ -582,7 +582,7 @@ index cf928365..68c6cd7c 100644
      value.InternalResolutionScale =
 -        std::clamp(value.InternalResolutionScale, 0.5F, 2.0F);
 +        std::clamp(std::round(value.InternalResolutionScale * 20.0F) / 20.0F,
-+                   1.5F, 5.0F);
++                   1.0F, 5.0F);
      value.FovMultiplier = std::clamp(value.FovMultiplier, 1.0F, 1.5F);
      value.TaaHistoryWeight =
          std::clamp(value.TaaHistoryWeight, 0.0F, 0.98F);
@@ -624,7 +624,7 @@ index cf928365..68c6cd7c 100644
          auto grassMasks = std::move(value.Grass.Masks);
          auto reflectionMaterials = std::move(value.Effects.ReflectionMaterials);
 -        value.InternalResolutionScale = 1.0F;
-+        value.InternalResolutionScale = 1.5F;
++        value.InternalResolutionScale = 1.0F;
          value.AntiAliasing = AntiAliasingMode::Off;
          value.MsaaSamples = 1;
          value.FrameRate = FrameRateMode::Original30;
@@ -637,7 +637,7 @@ index a526d648..5adea842 100644
      ImGui::BeginDisabled(upscalerOwnsScale);
      if (ImGui::SliderFloat("Internal render scale", &mPendingRenderScale,
 -                           0.5F, 2.0F, "%.2fx")) {
-+                           1.5F, 5.0F, "%.2fx")) {
++                           1.0F, 5.0F, "%.2fx")) {
 +        mPendingRenderScale = std::round(mPendingRenderScale * 20.0F) / 20.0F;
          mRenderScaleEditing = true;
      }
@@ -650,7 +650,7 @@ index a526d648..5adea842 100644
 +    if (upscalerOwnsScale) {
 +        ImGui::TextDisabled("Render scale is set by upscaler quality.");
 +    } else {
-+        ImGui::TextDisabled("1.50x = 360p; 5.00x = 1200p. HUD/UI stay at output resolution.");
++        ImGui::TextDisabled("1.00x = 240p; 5.00x = 1200p. HUD/UI stay at output resolution.");
 +    }
      changed |= ImGui::Checkbox("VSync", &settings.VSync);
      return changed;
@@ -1065,11 +1065,11 @@ index b6171cef..482a9447 100644
      settings.UpscalerMode = UpscalerQuality::UltraPerformance;
      EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 1.0F / 3.0F);
 -    // The user's own scale keeps its range.
-+    // The user's manual scale uses the low-end 1.50x minimum.
++    // The user's manual scale uses the low-end 1.00x minimum.
      settings.AntiAliasing = AntiAliasingMode::Taa;
      settings.InternalResolutionScale = 0.25F;
 -    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 0.5F);
-+    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 1.5F);
++    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 1.0F);
 +    settings.InternalResolutionScale = 5.0F;
 +    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 5.0F);
  }
@@ -1107,11 +1107,11 @@ index b6171cef..482a9447 100644
      EXPECT_EQ(enhanced.AntiAliasing, AntiAliasingMode::Off);
 -    EXPECT_EQ(enhanced.Grass.Quality, GrassQuality::Custom);
 +    EXPECT_EQ(enhanced.Grass.Quality, GrassQuality::Off);
-+    EXPECT_FLOAT_EQ(enhanced.InternalResolutionScale, 1.5F);
++    EXPECT_FLOAT_EQ(enhanced.InternalResolutionScale, 1.0F);
      EXPECT_EQ(enhanced.UpscalerDlssModel, DlssModel::Transformer);
      EXPECT_EQ(DlssRenderPreset(DlssModel::Transformer, UpscalerQuality::UltraPerformance), 11U);
      EXPECT_EQ(DlssRenderPreset(DlssModel::Cnn, UpscalerQuality::UltraPerformance), 6U);
-@@ -5035,35 +5030,22 @@ TEST(Oot3dGraphicsSettings, EnhancedIsTheCapturedProfileAndToonKeepsItsBase) {
+@@ -5035,35 +5030,23 @@ TEST(Oot3dGraphicsSettings, EnhancedIsTheCapturedProfileAndToonKeepsItsBase) {
      EXPECT_EQ(chosen.Grass.Rules.size(), current.Grass.Rules.size());
      const auto toon = GraphicsSettingsService::Preset(GraphicsPreset::Toon);
      EXPECT_EQ(toon.AntiAliasing, AntiAliasingMode::Fxaa);
@@ -1154,7 +1154,8 @@ index b6171cef..482a9447 100644
 +    EXPECT_EQ(defaults.Effects.Reflections, ReflectionMode::Off);
 +    EXPECT_EQ(defaults.Effects.GlobalIllumination.Mode, GlobalIlluminationMode::Off);
 +    EXPECT_EQ(defaults.Effects.Toon, ToonMode::Off);
-+    EXPECT_FLOAT_EQ(defaults.InternalResolutionScale, 1.5F);
++    EXPECT_FLOAT_EQ(defaults.InternalResolutionScale, 1.0F);
++    EXPECT_FALSE(defaults.TexturePacks.Azahar.LoadCustomTextures);
  }
  
  TEST(Oot3dGraphicsSettings, GatesAndClampsPointShadows) {
@@ -1299,7 +1300,7 @@ index e3ac88f1..f89b649d 100644
 +TEST(Oot3dGraphicsSettingsPersistence, InternalRenderScaleHasLowEndRangeAndFineSteps) {
 +    using namespace Fast::Oot3d;
 +    const GraphicsSettings defaults;
-+    EXPECT_FLOAT_EQ(defaults.InternalResolutionScale, 1.5F);
++    EXPECT_FLOAT_EQ(defaults.InternalResolutionScale, 1.0F);
 +    EXPECT_EQ(defaults.Grass.Quality, GrassQuality::Off);
 +    EXPECT_EQ(defaults.Effects.AmbientOcclusion, AmbientOcclusionMode::Off);
 +    EXPECT_EQ(defaults.Effects.Reflections, ReflectionMode::Off);
@@ -1309,7 +1310,7 @@ index e3ac88f1..f89b649d 100644
 +    settings.InternalResolutionScale = 1.53F;
 +    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.55F);
 +    settings.InternalResolutionScale = 0.5F;
-+    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.5F);
++    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.0F);
 +    settings.InternalResolutionScale = 5.5F;
 +    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 5.0F);
 +}
@@ -1647,7 +1648,7 @@ index 5c82c85d..20e1d880 100644
 -              runtime.Snapshot().Effects.MxaoNormals == MxaoNormalSource::Geometry &&
 +              runtime.Snapshot().Effects.AmbientOcclusion == AmbientOcclusionMode::Off &&
 +              runtime.Snapshot().Grass.Quality == GrassQuality::Off &&
-+              runtime.Snapshot().InternalResolutionScale == 1.5F &&
++              runtime.Snapshot().InternalResolutionScale == 1.0F &&
                runtime.Snapshot().TexturePacks.Azahar.LoadCustomTextures &&
                runtime.Snapshot().TexturePacks.Azahar.LoadDirectory == "pack",
            "Enhanced is not the captured profile or replaced the texture pack");

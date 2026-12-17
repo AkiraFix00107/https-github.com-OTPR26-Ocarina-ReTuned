@@ -296,7 +296,7 @@ public final class TouchOverlay extends View {
                 add(2,"",w*.52f,0,w*.48f,h,2);
             }
         }
-        if((shown&&!menu)||layoutEditing)add(4,"Settings",w/2-138*unit,h-bottom-30*unit,76*unit,30*unit,1);
+        if((shown&&!menu)||layoutEditing)add(4,"Ajustes",w/2-138*unit,h-bottom-30*unit,76*unit,30*unit,1);
         if(configured||layoutEditing)add(-1,"◉",w-right-30*unit,h-bottom-30*unit,30*unit,30*unit,0);
         placeControls(w,h);
         hudDisplay(w,h);

@@ -7,11 +7,16 @@
 int main() {
     using namespace RetunedFrontend;
 #if defined(__ANDROID__)
-    auto extent = GameplayResolution(640, 480, 1.5f);
+    static_assert(MinimumRenderScale == 1.f);
+    static_assert(DefaultRenderScale == 1.f);
+    static_assert(RenderScaleStep == .05f);
+    auto extent = GameplayResolution(400, 240, 1.f);
+    assert(extent.Width == 400 && extent.Height == 240);
+    extent = GameplayResolution(640, 480, 1.5f);
     assert(extent.Width == 960 && extent.Height == 720);
     extent = GameplayResolution(640, 480, 5.f);
     assert(extent.Width == 3200 && extent.Height == 2400);
-    assert(GameplayScale(0.f) == 1.5f);
+    assert(GameplayScale(0.f) == 1.f);
     assert(std::abs(GameplayScale(1.53f) - 1.55f) < .0001f);
     assert(GameplayScale(3.f) == 3.f);
     assert(GameplayScale(5.5f) == 5.f);
@@ -40,7 +45,7 @@ int main() {
 #if !defined(_WIN32)
     unsetenv("RETUNED_DEFAULT_RENDER_SCALE");
 #if defined(__ANDROID__)
-    assert(DefaultGameplayScale() == 1.5f);
+    assert(DefaultGameplayScale() == 1.f);
     setenv("RETUNED_DEFAULT_RENDER_SCALE", "1.53", 1);
     assert(std::abs(DefaultGameplayScale() - 1.55f) < .0001f);
 #else

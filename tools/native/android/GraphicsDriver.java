@@ -24,8 +24,8 @@ final class GraphicsDriver {
         feedback=intent == null?"":intent.getStringExtra("driver-message"); statusTime=0;
     }
     static void useSystem(Context context) {
-        try { select(context,new JSONObject()); feedback="System driver selected."; }
-        catch(Exception error) { feedback="Could not save the driver selection."; }
+        try { select(context,new JSONObject()); feedback="Controlador del sistema seleccionado."; }
+        catch(Exception error) { feedback="No se pudo guardar la selección del controlador."; }
         statusTime=0;
     }
     static boolean needsRestart(Context context) { status(context); return restartRequired; }
@@ -38,11 +38,11 @@ final class GraphicsDriver {
         if(now-statusTime<500 && !cachedStatus.isEmpty())return cachedStatus;
         try {
             JSONObject record=read(context);
-            cachedStatus="Selected: "+record.optString("name","System driver");
+            cachedStatus="Seleccionado: "+record.optString("name","Controlador del sistema");
             restartRequired=loadedId != null && !loadedId.equals(record.optString("id"));
-            if(restartRequired)cachedStatus+="\nRestart the app to apply this change.";
+            if(restartRequired)cachedStatus+="\nReinicia la aplicación para aplicar este cambio.";
             if(feedback != null && !feedback.isEmpty())cachedStatus+="\n"+feedback;
-        } catch(Exception error) { cachedStatus="Driver selection is unavailable. Use system driver to recover."; }
+        } catch(Exception error) { cachedStatus="La selección del controlador no está disponible. Usa el controlador del sistema para recuperarla."; }
         statusTime=now;return cachedStatus;
     }
     static native String initialize(String hooks, String directory, String library);
@@ -82,14 +82,14 @@ final class GraphicsDriver {
         if (!error.isEmpty()) throw new IOException(error);
         loadedId=record.optString("id");
         if(context.getPackageName().equals(android.app.Application.getProcessName())) {
-            String active=loadedId.isEmpty()?"System driver":loadedId;
+            String active=loadedId.isEmpty()?"Controlador del sistema":loadedId;
             StartupDiagnostics.prefs(context).edit().putString("active_driver",active).commit();
             android.util.Log.i("ReTunedDriver","Loaded driver: "+active);
         }
     }
     static String name(Context context) {
-        try { return read(context).optString("name", "System driver"); }
-        catch (Exception error) { return "Invalid driver selection"; }
+        try { return read(context).optString("name", "Controlador del sistema"); }
+        catch (Exception error) { return "Selección de controlador no válida"; }
     }
     static void check(Context context, JSONObject candidate, Consumer<Bundle> done) {
         Handler handler = new Handler(Looper.getMainLooper());
@@ -106,7 +106,7 @@ final class GraphicsDriver {
             Bundle result = received[0];
             if(result == null) {
                 result = new Bundle();
-                result.putString("error", "The graphics-driver test stopped or timed out. Select System driver or try a compatible package.");
+                result.putString("error", "La prueba del controlador gráfico se detuvo o agotó el tiempo. Selecciona el controlador del sistema o prueba un paquete compatible.");
             }
             done.accept(result);
         };

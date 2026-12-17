@@ -32,12 +32,12 @@ int main() {
     DuoDisplay.Select(ScreenPreference::Dual);
 #endif
     DrawPlatformDisplaySettings(&config, toggle);
-    assert(ImGui::Saw("Screen mode") && ImGui::Saw("Bottom equipment panel"));
+    assert(ImGui::Saw("Modo de pantalla") && ImGui::Saw("Panel inferior de equipo"));
     ImGui::Labels.clear();
     ImGui::NextMode = 0;
     DrawPlatformDisplaySettings(&config, toggle);
     assert(!config.Values.at("Interface.DualScreen"));
-    assert(!ImGui::Saw("Bottom equipment panel"));
+    assert(!ImGui::Saw("Panel inferior de equipo"));
 #ifdef RETUNED_ANDROID_DISPLAY_SETTINGS
     assert(!AndroidDualSelected.load());
 #else

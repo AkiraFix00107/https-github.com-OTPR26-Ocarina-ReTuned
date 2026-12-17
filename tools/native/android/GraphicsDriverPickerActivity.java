@@ -17,15 +17,15 @@ public final class GraphicsDriverPickerActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if(state != null) {
-            if(state.getBoolean("importing",false))complete("Driver import was interrupted. Your previous driver is unchanged.",false);
+            if(state.getBoolean("importing",false))complete("La importación del controlador se interrumpió. El controlador anterior no ha cambiado.",false);
             return;
         }
         if (!new File("/dev/kgsl-3d0").exists() && !new File("/dev/mali0").exists()) {
-            complete("Custom drivers require a compatible Adreno or Mali device.",false); return;
+            complete("Los controladores personalizados requieren un dispositivo Adreno o Mali compatible.",false); return;
         }
         try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
             .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PICK); }
-        catch (RuntimeException error) { complete("No file browser is available.",false); }
+        catch (RuntimeException error) { complete("No hay ningún explorador de archivos disponible.",false); }
     }
     private void complete(String message, boolean success) {
         if(isDestroyed())return;
@@ -38,16 +38,16 @@ public final class GraphicsDriverPickerActivity extends Activity {
         if(request!=PICK)return;
         if(result!=RESULT_OK || intent==null || intent.getData()==null) { complete("",false); return; }
         busy=true;
-        progress=ProgressDialog.show(this,"Graphics driver","Checking driver package…",true,false);
+        progress=ProgressDialog.show(this,"Controlador gráfico","Comprobando el paquete del controlador…",true,false);
         new Thread(() -> {
             File input = null;
             try {
                 input = File.createTempFile("graphics-driver-", ".zip",getCacheDir());
                 try(InputStream source=getContentResolver().openInputStream(intent.getData()); OutputStream output=new FileOutputStream(input)) {
-                    if(source==null)throw new IOException("Unavailable file");
+                    if(source==null)throw new IOException("Archivo no disponible");
                     byte[] block=new byte[65536]; int count; long size=0;
                     while((count=source.read(block))!=-1) {
-                        size+=count; if(size>128L*1024*1024)throw new IOException("Driver package exceeds 128 MiB");
+                        size+=count; if(size>128L*1024*1024)throw new IOException("El paquete del controlador supera los 128 MiB");
                         output.write(block,0,count);
                     }
                 }
@@ -56,19 +56,19 @@ public final class GraphicsDriverPickerActivity extends Activity {
                 JSONObject record=new JSONObject(recordText);
                 runOnUiThread(() -> {
                     if(isDestroyed())return;
-                    progress.setMessage("Checking Vulkan compatibility…");
+                    progress.setMessage("Comprobando la compatibilidad con Vulkan…");
                     GraphicsDriver.check(this,record,checked -> {
                         if(checked.containsKey("error")){complete(checked.getString("error"),false);return;}
                         try {
                             GraphicsDriver.select(this,record);
                             complete(new File("/dev/mali0").exists()
-                                ? "Driver selected. Mali support is experimental; the startup check does not verify gameplay."
-                                : "Driver checked and selected.",true);
-                        } catch(Exception error) { complete("Could not save the driver selection. Your previous driver is unchanged.",false); }
+                                ? "Controlador seleccionado. La compatibilidad con Mali es experimental; la comprobación inicial no verifica el juego."
+                                : "Controlador comprobado y seleccionado.",true);
+                        } catch(Exception error) { complete("No se pudo guardar la selección. El controlador anterior no ha cambiado.",false); }
                     });
                 });
             } catch(Exception error) {
-                runOnUiThread(() -> complete("Driver import failed. Choose an ARM64 Android driver ZIP for your GPU with valid meta.json. Your current driver is unchanged.",false));
+                runOnUiThread(() -> complete("Falló la importación. Elige un ZIP de controlador Android ARM64 para tu GPU que incluya un meta.json válido. El controlador actual no ha cambiado.",false));
             } finally { if(input!=null)input.delete(); }
         },"graphics-driver-import").start();
     }

@@ -18,6 +18,6 @@
       for(auto i=group.First;i<group.End;++i)matches|=ControlWidgets::Contains(kActionLabels[i],mActionFilter.data());
       if(matches){DrawBindingGroup(group);any=true;}
     }
-    if(!any)ImGui::TextDisabled("No matching controls");
+    if(!any)ImGui::TextDisabled("No hay controles coincidentes.");
     ImGui::PopID();
   }

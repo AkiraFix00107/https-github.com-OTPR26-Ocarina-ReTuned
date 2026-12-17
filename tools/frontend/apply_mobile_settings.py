@@ -17,6 +17,13 @@ def apply(engine):
         s=s[:start]+'    // Desktop display controls\n    if(!RetunedFrontend::MobileSettingsPlatform()) {\n'+s[start:end]+'    }\n'+s[end:]
         s=s.replace('    changed |= ImGui::Checkbox("VSync", &settings.VSync);','    if(!RetunedFrontend::MobileSettingsPlatform())changed |= ImGui::Checkbox("VSync", &settings.VSync);')
         display.write_text(s)
+    antialiasing=graphics/'graphics_settings_antialiasing_panel.cpp'
+    text=antialiasing.read_text()
+    if '"Antialiasing y escalado"' not in text:
+        before = '"Antialiasing and upscaling"'
+        if text.count(before) != 1:
+            raise ValueError('Antialiasing panel title context changed')
+        antialiasing.write_text(text.replace(before, '"Antialiasing y escalado"', 1))
     widgets=engine/'runtime/three_ds_recomp/include/fast/oot3d/settings_panel_widgets.h';header(widgets)
     edit(widgets,'        ImGui::BeginDisabled(!supported);','        if(RetunedFrontend::MobileSettingsPlatform() && !supported && current!=option)continue;\n        ImGui::BeginDisabled(!supported);')
     textures=graphics/'azahar_texture_pack_panel.cpp';header(textures)

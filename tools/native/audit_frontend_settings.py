@@ -7,8 +7,11 @@ def verify(library, require_dual=False):
     dual_backend = any(marker in data for marker in (
         b'RetunedDualScreen_surface', b'RetunedAttachDuoGameView'))
     if require_dual or dual_backend:
-        missing = [label for label in ('Screen mode', 'Bottom equipment panel')
-                   if label.encode() + b'\0' not in data]
+        labels = (('Modo de pantalla', 'Screen mode'),
+                  ('Panel inferior de equipo', 'Bottom equipment panel'))
+        missing = [localized for localized, legacy in labels
+                   if not any(label.encode() + b'\0' in data
+                              for label in (localized, legacy))]
         if missing:
             raise ValueError('Compiled display settings missing: ' + ', '.join(missing))
     return {'dual_backend_detected': dual_backend, 'display_controls': 'PASS'}

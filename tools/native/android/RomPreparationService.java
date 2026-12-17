@@ -37,7 +37,7 @@ public final class RomPreparationService extends Service {
         if (intent != null && CANCEL.equals(intent.getAction())) {
             cancelRequested.set(true);
             try { if (cancelFile != null) new FileOutputStream(cancelFile).close(); }
-            catch (IOException error) { progress("error", "Could not cancel setup. Please keep the app open."); }
+            catch (IOException error) { progress("error", "No se pudo cancelar la preparación. Mantén la aplicación abierta."); }
             if (!running.get()) stopSelf();
             return START_NOT_STICKY;
         }
@@ -47,18 +47,18 @@ public final class RomPreparationService extends Service {
         lifecycle.removeCallbacks(shutdown);
         if (!running.compareAndSet(false, true)) {
             if (job != null && !job.equals(randomizerJob))
-                writeRandomizerStatus(job, "error", "Another preparation is already running.");
+                writeRandomizerStatus(job, "error", "Ya hay otra preparación en curso.");
             return START_NOT_STICKY;
         }
         randomizerJob = job;
         cancelRequested.set(false);
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("rom-setup", "ROM preparation", NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel("rom-setup", "Preparación de ROM", NotificationManager.IMPORTANCE_LOW));
         Intent open = new Intent().setClassName(getPackageName(), "org.triaevum.android.TriAevumActivity").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         pending = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         startForeground(204, new Notification.Builder(this, "rom-setup")
             .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Ocarina ReTuned")
-            .setContentText(job == null ? "Preparing your ROM on this device" : "Preparing Randomizer").setContentIntent(pending)
+            .setContentText(job == null ? "Preparando la ROM en este dispositivo" : "Preparando el aleatorizador").setContentIntent(pending)
             .setOngoing(true).setProgress(0, 0, true).build());
         PowerManager power = getSystemService(PowerManager.class);
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":rom-setup");
@@ -153,20 +153,20 @@ public final class RomPreparationService extends Service {
             PreparedGameStorage.migrateLegacy(this);
             File root = PreparedGameStorage.root(this);
             try (PreparationSession session = PreparationSession.acquire(new File(root, "native-data"))) {
-                progress("tools", "Preparing the local randomizer tools…");
+                progress("tools", "Preparando las herramientas locales del aleatorizador…");
                 File kit = PreparationKit.install(this);
-                if (cancelFile.exists()) { progress("cancelled", "Randomizer preparation cancelled."); return; }
+                if (cancelFile.exists()) { progress("cancelled", "Se canceló la preparación del aleatorizador."); return; }
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
                 Python.getInstance().getModule("retuned_setup_entry").callAttr("prepare_randomizer",
                     kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir,
                     new File(root, "randomizer").getAbsolutePath(), job.getAbsolutePath(), this,
                     privateModule.getAbsolutePath());
-                progress("complete", "Randomizer is ready.");
+                progress("complete", "El aleatorizador está listo.");
             }
         } catch (Exception error) {
             android.util.Log.e("ReTunedSetup", "Local randomizer preparation failed", error);
-            if (cancelFile.exists()) progress("cancelled", "Randomizer preparation cancelled.");
-            else progress("error", "Randomizer preparation could not finish. See the preparation log.");
+            if (cancelFile.exists()) progress("cancelled", "Se canceló la preparación del aleatorizador.");
+            else progress("error", "No se pudo completar la preparación del aleatorizador. Consulta el registro de preparación.");
         } finally {
             privateModule.delete();
             new File(privateModule.getParentFile(), "randomizer-title.so.partial").delete();
@@ -195,21 +195,21 @@ public final class RomPreparationService extends Service {
             input = new File(root, ".rom-input-" + UUID.randomUUID() + ".cci");
             File internal = new File(root, "native-data");
             try (PreparationSession session = PreparationSession.acquire(internal)) {
-                if (selected == null && !reuseInputs) throw new IOException("Choose your ROM to begin setup.");
+                if (selected == null && !reuseInputs) throw new IOException("Elige la ROM para iniciar la configuración.");
                 File userdata = root;
-                if (!internal.isDirectory() && !internal.mkdirs()) throw new IOException("Cannot create game data directory.");
+                if (!internal.isDirectory() && !internal.mkdirs()) throw new IOException("No se pudo crear la carpeta de datos del juego.");
                 recoveredModule = findReusableTitleModule(internal);
                 if (recoveredModule != null)
                     PreparedGameStorage.stagePreparationModule(this, recoveredModule);
                 new File(internal, ".rom-setup.lock").delete();
                 cancelFile = new File(internal, "cancel-request"); cancelFile.delete();
                 if (cancelRequested.get()) new FileOutputStream(cancelFile).close();
-                progress("tools", "Preparing the local setup tools...");
+                progress("tools", "Preparando las herramientas locales…");
                 File kit = PreparationKit.install(this);
-                if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
+                if (cancelFile.exists()) { progress("cancelled", "Se canceló la preparación. La ROM y las partidas no han cambiado."); return; }
                 if (reuseInputs) {
                     if (new StatFs(root.getPath()).getAvailableBytes() < 1610612736L)
-                        throw new IOException("Not enough free storage to update the prepared game. Free about 2 GB and try again.");
+                        throw new IOException("No hay suficiente espacio para actualizar el juego preparado. Libera unos 2 GB e inténtalo de nuevo.");
                 } else {
                     Uri uri = Uri.parse(selected);
                     long size = -1;
@@ -218,15 +218,15 @@ public final class RomPreparationService extends Service {
                     }
                     long required = 1610612736L + (size > 0 ? size : 1073741824L);
                     if (new StatFs(root.getPath()).getAvailableBytes() < required)
-                        throw new IOException("Not enough free storage for setup. Free about 3 GB and try again.");
-                    progress("copying", "Reading your ROM. The original file will not be changed...");
+                        throw new IOException("No hay suficiente espacio para la configuración. Libera unos 3 GB e inténtalo de nuevo.");
+                    progress("copying", "Leyendo la ROM. El archivo original no se modificará…");
                     try (InputStream source = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(input)) {
-                        if (source == null) throw new IOException("The ROM could not be opened.");
+                        if (source == null) throw new IOException("No se pudo abrir la ROM.");
                         byte[] block = new byte[4 * 1024 * 1024]; int count; long total = 0, lastReport = 0;
                         while ((count = source.read(block)) != -1) {
-                            if (cancelFile.exists()) { progress("cancelled", "Setup cancelled. Your ROM and saves are unchanged."); return; }
+                            if (cancelFile.exists()) { progress("cancelled", "Se canceló la preparación. La ROM y las partidas no han cambiado."); return; }
                             total += count;
-                            if (total > 4294967296L) throw new IOException("This file is too large to be a supported ROM.");
+                            if (total > 4294967296L) throw new IOException("El archivo es demasiado grande para ser una ROM compatible.");
                             output.write(block, 0, count);
                             long now = System.currentTimeMillis();
                             if (now - lastReport >= 500) {
@@ -234,7 +234,7 @@ public final class RomPreparationService extends Service {
                             }
                         }
                         output.getFD().sync();
-                        progressDetailed("copying", "ROM read complete.", total, total);
+                        progressDetailed("copying", "Lectura de la ROM completada.", total, total);
                     }
                 }
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
@@ -248,7 +248,7 @@ public final class RomPreparationService extends Service {
             }
         } catch (Exception error) {
             android.util.Log.e("ReTunedSetup", "Local preparation failed", error);
-            progress("error", error.getMessage() == null ? "Setup could not finish. Please choose your ROM and try again." : error.getMessage());
+            progress("error", error.getMessage() == null ? "No se pudo completar la configuración. Vuelve a elegir la ROM e inténtalo de nuevo." : error.getMessage());
         } finally {
             privateModule.delete();
             new File(privateModule.getParentFile(), "preparation-title.source").delete();
@@ -294,7 +294,7 @@ public final class RomPreparationService extends Service {
     }
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {
-        progress("error", "Setup took too long. Your ROM and saves are unchanged; please retry.");
+        progress("error", "La configuración tardó demasiado. La ROM y las partidas no han cambiado; inténtalo de nuevo.");
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf();
         android.os.Process.killProcess(android.os.Process.myPid());

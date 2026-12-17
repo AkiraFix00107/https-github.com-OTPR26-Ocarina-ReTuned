@@ -307,7 +307,7 @@ menu. The native Back button and its touch target remain unchanged.
 
 ### Optional bottom panel and Duo adapter
 
-General exposes Bottom equipment panel only when Dual is selected. The saved
+General exposes "Panel inferior de equipo" only when Dual is selected. The saved
 Interface.DualEquipmentPanel preference is shared by the Android and Duo
 adapters. Its description is: "Uses spare space below the 4:3 game picture.
 Best on taller secondary displays, like the AYN Thor." Disabling it restores

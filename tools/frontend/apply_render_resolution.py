@@ -32,13 +32,13 @@ def apply(engine):
     replace_scale(policy,
                   'std::clamp(settings.InternalResolutionScale, 0.5F, 2.0F)',
                   'RetunedFrontend::GameplayScale(settings.InternalResolutionScale)',
-                  'std::clamp(settings.InternalResolutionScale, 1.5F, 5.0F)')
+                  'std::clamp(settings.InternalResolutionScale, 1.0F, 5.0F)')
     validation = graphics / 'graphics_settings.cpp'
     add_header(validation)
     replace_scale(validation,
                   'std::clamp(value.InternalResolutionScale, 0.5F, 2.0F)',
                   'RetunedFrontend::GameplayScale(value.InternalResolutionScale)',
-                  'std::clamp(std::round(value.InternalResolutionScale * 20.0F) / 20.0F,')
+                  'std::clamp(std::round(value.InternalResolutionScale * 20.0F) / 20.0F,\n                   1.0F, 5.0F)')
     runtime = graphics / 'graphics_settings_runtime.cpp'
     add_header(runtime)
     edit(runtime, 'parsed >= 0.5F', 'parsed >= RetunedFrontend::MinimumRenderScale')
@@ -50,7 +50,7 @@ def apply(engine):
     marker = '#include "fast/oot3d/render_resolution_policy.h"'
     if marker not in text:
         text = marker + '\n' + text
-    if '"Gameplay resolution"' not in text:
+    if '"Resolución de juego"' not in text:
         start = text.index('    if (!mRenderScaleEditing)')
         end = text.index('    if(!RetunedFrontend::MobileSettingsPlatform())changed |= ImGui::Checkbox("VSync"', start)
         text = text[:start] + (source / 'render_resolution.cpp.inc').read_text() + '\n' + text[end:]

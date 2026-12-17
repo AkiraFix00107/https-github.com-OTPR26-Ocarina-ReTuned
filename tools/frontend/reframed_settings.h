@@ -274,14 +274,14 @@ class Panel final:public Fast::Oot3d::GraphicsSettingsPanelTab {
             combo(5,"Free-camera inversion","Normal\0Invert X\0Invert Y\0Invert both\0","Right-stick exploration camera.");
         }else if(mPage=="HUD") {
             int preset=settings.HudPreset();
-            ImGui::TextUnformatted("HUD preset");
+            ImGui::TextUnformatted("Perfil de HUD");
             ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,ImGui::GetFontSize()*24));
             ImGui::BeginDisabled(!settings.HasHudPreset());
             if(ImGui::Combo("##hud_preset",&preset,"ReFramed\0Remake\0"))settings.SetHudPreset(preset);
             ImGui::EndDisabled();
             if(settings.HasHudPreset())
-                ImGui::TextWrapped("Remake: Ocarina left, Navi right, Item I up, and Item II down. Sword uses Y (west); the Y item uses B (south). Selecting it sets manual jump to X and moves the X item to ZR. Manual jump can still be changed under Quality of life.");
-            else ImGui::TextWrapped("Update game preparation to enable HUD presets.");
+                ImGui::TextWrapped("Remake: Ocarina a la izquierda, Navi a la derecha, Objeto I arriba y Objeto II abajo. La espada usa Y; el objeto de Y usa B. Al elegirlo, el salto manual pasa a X y el objeto de X se mueve a ZR. Puedes cambiar el salto manual en Comodidad.");
+            else ImGui::TextWrapped("Actualiza la preparación del juego para activar los perfiles de HUD.");
             ImGui::Spacing();
             combo(3,"HUD size","Hidden\0 75%\0 100%\0 125%\0","Changes gameplay HUD size independently of this menu.");
             ImGui::BeginDisabled(!settings.HasGroupSizes());
@@ -293,18 +293,18 @@ class Panel final:public Fast::Oot3d::GraphicsSettingsPanelTab {
                     settings.SetGroupSize(group,50+selected*25);
             }
             ImGui::EndDisabled();
-            ImGui::TextWrapped("Adjusts each group on top of HUD size. Action buttons include ZR. Touch-control sizes are separate.");
-            if(!settings.HasGroupSizes())ImGui::TextWrapped("Update game preparation to enable individual HUD sizes.");
+            ImGui::TextWrapped("Ajusta cada grupo además del tamaño del HUD. Los botones de acción incluyen ZR. El tamaño de los controles táctiles se configura por separado.");
+            if(!settings.HasGroupSizes())ImGui::TextWrapped("Actualiza la preparación del juego para configurar tamaños individuales del HUD.");
         }else if(mPage=="Quality of life") {
             combo(6,"Movement speed","Normal\0+10%\0+20%\0","Walking and running; other actions stay normal.");
             combo(7,"Roll speed","Normal\0+10%\0+20%\0","Increases roll speed and distance.");
             combo(8,"Roll recovery","Normal\0-10%\0-20%\0","Shortens the final recovery of a forward roll.");
             if(settings.HasManualJump()) {
                 int jump=settings.ManualJump();
-                ImGui::TextUnformatted("Manual jump");
+                ImGui::TextUnformatted("Salto manual");
                 ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x,ImGui::GetFontSize()*24));
                 if(ImGui::Combo("##manual_jump",&jump,"Off\0ZR\0X\0"))settings.SetManualJump(jump);
-                ImGui::TextWrapped("Jump while standing or moving on the ground. Choosing X moves its equipped item to ZR.");
+                ImGui::TextWrapped("Salta desde el suelo, tanto quieto como en movimiento. Al elegir X, el objeto equipado se mueve a ZR.");
             }
         }
         ImGui::EndDisabled();

@@ -13,33 +13,33 @@ inline bool DrawDesktopTexturePicker(std::string& selected) {
         browser.Open(path);
         std::snprintf(location, sizeof(location), "%s", Text(browser.directory).c_str());
     };
-    if (ImGui::Button("Choose texture folder")) {
+    if (ImGui::Button("Elegir carpeta de texturas")) {
         browser.Begin(selected);
         open(browser.directory);
-        ImGui::OpenPopup("Texture folder");
+        ImGui::OpenPopup("Carpeta de texturas");
     }
     bool changed = false;
     const auto available = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowSize({std::min(720.f, available.x * .9f),
                               std::min(520.f, available.y * .9f)}, ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("Texture folder", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::TextWrapped("Choose your extracted texture pack. Subfolders are included.");
+    if (ImGui::BeginPopupModal("Carpeta de texturas", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextWrapped("Elige el paquete de texturas extraído. Se incluyen las subcarpetas.");
         ImGui::SetNextItemWidth(-70.f);
         bool go = ImGui::InputText("##location", location, sizeof(location), ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        go = ImGui::Button("Go") || go;
+        go = ImGui::Button("Ir") || go;
         if (go) open(Path(location));
-        if (ImGui::Button("Home")) open(Home());
+        if (ImGui::Button("Inicio")) open(Home());
         ImGui::SameLine();
-        if (ImGui::Button("Parent folder")) open(browser.directory.parent_path());
+        if (ImGui::Button("Carpeta superior")) open(browser.directory.parent_path());
         ImGui::SameLine();
-        if (ImGui::BeginCombo("##drives", "Drives")) {
+        if (ImGui::BeginCombo("##drives", "Unidades")) {
             for (const auto& root : Roots())
                 if (ImGui::Selectable(Text(root).c_str())) open(root);
             ImGui::EndCombo();
         }
         if (!browser.listing.error.empty()) ImGui::TextWrapped("%s", browser.listing.error.c_str());
-        if (browser.listing.truncated) ImGui::TextWrapped("Large folder: enter a path or choose a subfolder.");
+        if (browser.listing.truncated) ImGui::TextWrapped("Carpeta grande: introduce una ruta o elige una subcarpeta.");
         ImGui::BeginChild("Folders", {0, -ImGui::GetFrameHeightWithSpacing() * 2.f}, true);
         fs::path enter;
         for (const auto& folder : browser.listing.directories) {
@@ -50,14 +50,14 @@ inline bool DrawDesktopTexturePicker(std::string& selected) {
         ImGui::EndChild();
         if (!enter.empty()) open(enter);
         ImGui::BeginDisabled(!browser.CanSelect());
-        if (ImGui::Button("Select this folder")) {
+        if (ImGui::Button("Seleccionar esta carpeta")) {
             selected = Text(browser.directory);
             changed = true;
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        if (ImGui::Button("Cancelar")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     return changed;
