@@ -1,165 +1,177 @@
-# Ocarina ReTuned: Edición Gama Baja (Vulkan 1.1 / Mali)
+# Ocarina ReTuned — experimento Android Vulkan 1.1
 
-> **Modificación exclusivamente para Android.** Todas las modificaciones, parches de Vulkan 1.1, optimizaciones de rendimiento y controles de resolución descritos en este repositorio están diseñados **únicamente para Android**, especialmente para APK ARM64 ejecutados en dispositivos Mali y otros equipos de gama baja con Vulkan 1.1. Esta edición no modifica ni documenta versiones para otros sistemas o dispositivos.
+**Índice / Quick links:** [Español](#español) · [English](#english)
 
-## Aviso de fork y créditos originales
+---
 
-Este repositorio es un **fork derivado exclusivamente de [OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned)**. Todo el crédito por el proyecto original, su diseño, su integración y su equipo corresponde a **OTPR26**, a [coccofresco/TriAevum](https://github.com/coccofresco/TriAevum) y a los colaboradores que mantienen ReFramed, los recursos derivados y los componentes asociados.
+## Español
 
-El propósito de esta edición no es competir con el proyecto original ni reemplazarlo. Si tu dispositivo Android cumple los requisitos oficiales, **se recomienda descargar y utilizar la versión oficial desde [OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned)**. Las compilaciones oficiales reciben soporte y pruebas mucho más amplias. Esta edición existe únicamente para explorar compatibilidad técnica en hardware Android limitado.
+### Estado del proyecto
 
-**Naturaleza experimental y uso de Inteligencia Artificial:** esta edición nació como un experimento técnico desarrollado con asistencia de herramientas de Inteligencia Artificial, incluidos agentes de código, para adaptar el motor a dispositivos Android con recursos reducidos. Debe considerarse una versión experimental pensada para probarse en equipos de gama baja, especialmente GPUs ARM Mali que ofrecen Vulkan 1.1 y no cumplen los requisitos del port Android original. El resultado depende de la GPU, los controladores, la memoria disponible y la revisión concreta de Android.
+**Experimento técnico finalizado; desarrollo activo archivado.** Este fork nació por curiosidad técnica: comprobar si la recompilación estática dedicada de *Ocarina ReTuned v0.8.1* podía arrancar y renderizar en un teléfono Android de gama media cuya GPU solo expone Vulkan 1.1. En ese mismo dispositivo, el autor observó que emuladores como *Citra MMJ* y recompiladores multi-juego como *Pocket Native* ejecutaban el juego con fluidez, pero no ofrecían la misma flexibilidad de mods que una recompilación dedicada.
 
-> Esta edición no distribuye ROMs, archivos extraídos de juego, guardados, módulos preparados ni credenciales. Debes aportar una copia legalmente obtenida de una ROM estadounidense o europea compatible.
+La hipótesis quedó **confirmada en sentido técnico: sí fue posible arrancar y renderizar el juego usando la ruta Vulkan 1.1**, entrar en escenas 3D y adaptar TriAevum/NRI para el dispositivo probado. Esto no significa que el renderizador esté terminado, que la experiencia sea estable en todas las sesiones ni que el rendimiento sea adecuado. El trabajo fue asistido principalmente mediante herramientas de inteligencia artificial. El autor da por terminado su desarrollo activo por falta de tiempo y de experiencia especializada en ingeniería gráfica C++ para rediseñar el renderizador. El repositorio queda como base pública para que desarrolladores con experiencia puedan inspeccionarlo, bifurcarlo y continuar el trabajo.
 
-**Estado de la licencia:** el código de esta edición se distribuye bajo **GNU General Public License v3.0 (GPL-3.0)**. El archivo [LICENSE](LICENSE) contiene el texto íntegro de la licencia. Los componentes incluidos, incluidos los recursos derivados de terceros, conservan sus propias licencias y avisos; la licencia GPL no concede derechos sobre contenido del juego.
+No se garantiza soporte, mantenimiento, compatibilidad general ni una tasa de cuadros determinada. Las observaciones de esta página corresponden al dispositivo y a las revisiones indicadas abajo; otras GPU y controladores pueden comportarse de forma distinta.
 
-## Qué es esta edición
+### Dispositivo de pruebas
 
-Es una adaptación experimental de una sola pantalla de Ocarina of Time 3D basada en TriAevum y Ocarina ReTuned, enfocada exclusivamente en APK Android ARM64.
+- **Dispositivo:** Xiaomi Redmi 10 (`21061119AL`), Android 13 (API 33).
+- **SoC/CPU:** MediaTek Helio G88, 2 núcleos Cortex-A75 y 6 núcleos Cortex-A55.
+- **RAM:** 4 GB (aproximadamente 3708 MiB totales).
+- **GPU:** ARM Mali-G52 MC2.
+- **Vulkan:** `1.1.131`, `vendor=0x13B5`, `driver=0x06800000`.
+- **Capacidades ausentes reportadas por este dispositivo:** `dynamicRendering`, `extendedDynamicState` y `vkCreateRenderPass2` en el core de Vulkan.
 
-Las modificaciones Android de esta rama son:
+### Logros técnicos observados
 
-- Adaptación del renderer TriAevum a Vulkan 1.1 y SPIR-V 1.3.
-- Compatibilidad conservadora con GPUs ARM Mali y otros controladores sin extensiones modernas.
-- Rutas de sincronización compatibles y un probe de controladores ampliado a 30 segundos.
-- Menor carga gráfica inicial para hardware modesto.
-- Resolución 3D ajustable sin cambiar el HUD ni la interfaz.
-- Preparador de ROM optimizado, con Capstone integrado y caché de preparación.
-- Interfaz táctil configurable y salto manual.
-- Importación PAK de modelos de jugador compatibles.
-- Fuentes de diálogo HD ReTuned basadas en Liberation Sans.
-- Soporte de paquetes de texturas según el presupuesto de memoria del dispositivo.
+- Adaptación de TriAevum y NRI para inicializar y renderizar usando Vulkan 1.1.131 sin exigir Vulkan 1.2/1.3.
+- Fallback de renderizado PICA basado en `vkCreateRenderPass`, compatible con el camino Vulkan 1.1 cuando no está disponible `dynamicRendering`.
+- Almacenamiento Android preparado bajo `/storage/emulated/0/Android/media/io.github.otpr26.ocarinaretuned`, conservado entre actualizaciones de la aplicación.
+- Superación de problemas de arranque y entrada observada en el mundo 3D, incluyendo pantalla de título, selección de archivo, Casa de Link y Bosque Kokiri.
+- Traducción al español de las interfaces y menús de Android y de configuración incorporados por esta rama. No hay un selector en la aplicación para volver al inglés; otro desarrollador tendría que implementarlo.
+- Presupuestos de memoria reducidos para dispositivos con 4 GB de RAM: 48 MiB de presupuesto de texturas decodificadas y 96 MiB de presupuesto GPU.
+- Resolución interna 3D escalable y panorámica, con composición al tamaño de salida y HUD/interfaz Android separados de la escala de escena.
+- Overlay Android con contador de FPS, y filtro de nitidez ligero en el pase de composición.
+- Preparación de shaders y selección de fallback Uber para Vulkan; cambios que buscan evitar compilar shaders especializados de forma síncrona en el hilo de renderizado.
+- Fix en `b645ff3` que completa el fallback cuando no se obtiene un pipeline Uber y valida la selección antes de desreferenciarla, evitando el camino conocido de `selectedPipeline` nulo.
 
-## Mejoras técnicas Android
+Estos logros describen código integrado y resultados observados durante las pruebas del autor; no equivalen a una certificación exhaustiva del APK ni a una garantía de que todos los fallos de ejecución estén resueltos.
 
-### Vulkan 1.1 y compatibilidad Mali
+### Limitaciones conocidas y trabajo pendiente
 
-El proyecto original requiere rutas gráficas modernas previstas por sus dependencias. Esta edición aplica ajustes específicos de Android a TriAevum y a NRI para permitir su funcionamiento nativo con Vulkan 1.1 y SPIR-V 1.3, sin exigir al usuario instalar controladores externos ni módulos NRI adicionales.
+- **Rendimiento limitado por CPU:** en las mediciones del dispositivo, escenas 3D registraron aproximadamente `cpu_ms=60–75 ms` (en algunas capturas, más), equivalente a unos 12–15 FPS. `submit_ms` de GPU fue inferior a 0.5 ms en ejemplos, por lo que la preparación CPU de comandos PICA, el renderizado y las rutas de compatibilidad Vulkan 1.1 siguen siendo áreas de trabajo.
+- **Compilación de shaders en caliente:** los mensajes `TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS` indican shaders de fragmentos sin artefacto precargado. Aunque existe una caché SPIR-V persistente y preparación en worker, se observaron compilaciones en tiempo de juego y congelamientos de varios segundos. La reutilización y cobertura de esa caché no deben considerarse completas.
+- **Nitidez y resolución:** se reportó que la imagen a `1.00x` se veía borrosa. La escala interna no equivale por sí sola a una presentación nítida; quedan por validar filtro, formato, relación de aspecto y ruta de composición en distintos dispositivos.
+- **HUD 3D panorámico:** se observaron elementos del HUD del juego —corazones, magia y textos— estirados o desalineados con la relación de aspecto panorámica. El overlay táctil Android y el HUD del juego son capas diferentes; el ajuste de una no demuestra que la otra esté alineada.
+- **Contador FPS:** el contador del overlay mide los repintados de la vista Android y puede reflejar la frecuencia de refresco de pantalla (por ejemplo, cerca de 60 Hz), no necesariamente los cuadros 3D presentados por el núcleo del juego.
+- **Pantalla completa:** SDL ha reportado `SDL rejected the requested fullscreen flavor`; el comportamiento depende de la ventana y de la versión de Android.
+- **ETC1 comprimido en hardware:** la ruta experimental de subida directa a `VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK` está desactivada por defecto mediante `RETUNED_ANDROID_ETC1_COMPRESSED_UPLOAD=0`. La ruta comprimida produjo `SIGSEGV` al procesar la primera textura 3D en el dispositivo de prueba. Se mantiene la decodificación estándar segura; cualquier reactivación exige corregir y probar toda la ruta de bloques, staging, `VkBufferImageCopy`, sincronización y formatos en hardware real.
+- **Validación final en dispositivo:** el fix de pipeline nulo se añadió al código y superó pruebas automatizadas disponibles, pero debe volver a probarse en el Redmi 10 y en otros controladores. No se afirma que `b645ff3` esté confirmado en un APK físico posterior a ese cambio.
+- **Coste por draw y renderizador:** quedan por perfilar asignaciones, validación de estado, creación/reutilización de objetos Vulkan, carga de texturas ETC1 y el camino completo de composición. Un rediseño profundo del renderizador C++ queda fuera del alcance de este experimento.
 
-- **TriAevum:** adaptación del port Android y fallback gráfico conservador.
-- **NRI:** soporte Vulkan 1.1 y corrección del tiempo de vida de objetos.
-- **GPU Mali:** detección y preparación de controladores Android ARM Mali.
-- **Probe de controladores:** espera máxima ampliada a **30 segundos** para dar tiempo a dispositivos lentos.
-- **Sin controladores externos:** el APK utiliza el controlador Vulkan disponible en el dispositivo cuando la API y las capacidades son suficientes.
+### Hitos y commits
 
-Esta compatibilidad no garantiza ausencia de artefactos, cierres o una tasa de cuadros concreta. Vulkan 1.1 es el mínimo técnico de la adaptación, no una garantía de 60 FPS.
+Los hashes se conservan en el historial de `main`. “Base funcional” significa que aporta una capacidad observada o una corrección útil, no que sea una release certificada.
 
-### Eliminación de módulos gráficos pesados
-
-En el APK Android se eliminan o deshabilitan componentes separados:
-
-- El módulo **MXAO/iMMERSE** no se incluye ni se carga.
-- El cargador DLSS y sus rutas de integración no se distribuyen con la versión Android.
-- Se usan valores seguros y rutas alternativas para evitar efectos que una GPU limitada no puede ejecutar.
-
-### Costes gráficos iniciales reducidos
-
-En Android, la hierba procedural, la oclusión ambiental y otros efectos costosos —como reflejos e iluminación global— comienzan desactivados o con ajustes conservadores. El usuario puede activar únicamente los efectos que el dispositivo pueda soportar.
-
-### Resolución interna continua
-
-El APK Android incorpora un deslizador continuo de resolución interna entre **1.50x y 5.00x**, en incrementos de **0.05x**.
-
-- 1.50x equivale aproximadamente a 360p sobre la base de 240p.
-- 5.00x equivale aproximadamente a 1200p sobre esa misma base.
-- La escala modifica únicamente la escena 3D y el trabajo de renderizado.
-- El HUD, los menús y la interfaz conservan la resolución de salida nativa para mantener los controles legibles.
-
-Reducir la escala puede aumentar la estabilidad y los FPS en dispositivos modestos a cambio de menor nitidez.
-
-### Preparación de ROM en Android
-
-El preparador de ROM del APK se amplió y optimizó:
-
-- Incluye o puede inyectar **Capstone** para analizar código binario ARM.
-- Conserva cachés y realiza actualizaciones incrementales cuando corresponde.
-- Muestra progreso, tiempo estimado y operaciones locales.
-- Procesa la ROM íntegramente en el dispositivo, sin enviarla a servidores.
-
-El preparador puede tardar varios minutos en teléfonos antiguos.
-
-## Comparativa con el proyecto oficial
-
-| Aspecto | Proyecto oficial OTPR26/Ocarina-ReTuned | Esta edición Android |
+| Commit | Clasificación | Hito o regresión |
 | --- | --- | --- |
-| Público objetivo | Dispositivos compatibles con el port oficial | Android ARM64 de gama baja y Mali Vulkan 1.1 |
-| Vulkan Android | Requisitos gráficos modernos originales | Adaptación nativa a Vulkan 1.1/SPIR-V 1.3 |
-| Controladores externos | Según la configuración original | Sin requisito de cargador externo |
-| MXAO/iMMERSE | Conservados según la compilación aplicable | Eliminados o no cargados en Android |
-| DLSS | Conservado según disponibilidad | Cargador separado desactivado y no distribuido |
-| Hierba y efectos pesados | Según los valores originales | Desactivados por defecto en Android |
-| Resolución 3D | Escala definida por el proyecto original | 1.50x–5.00x, paso continuo de 0.05x |
-| HUD | Escala definida por el port original | Resolución nativa del HUD e interfaz |
-| Probe de controlador | Timeout original | 30 segundos en esta adaptación |
-| Preparación | Flujo original | Caché, actualización y Capstone optimizado |
-| Finalidad | Producto general oficial | Experimento técnico exclusivo de compatibilidad Android |
+| `1dd02e0` | Base funcional | Render passes PICA nativos compatibles con Vulkan 1.1. |
+| `86808c5` | Base funcional | Corrección de tipos de referencias de attachments en Vulkan 1.1. |
+| `1e14741`, `66303fe` | Base funcional | Datos de la aplicación en `Android/media` y montaje de directorios Android con puntos. |
+| `26ee44f` | Base funcional | Perfil Android de gama baja y traducción de la interfaz. |
+| `123ab5e` | Iteración con regresión visual | Optimización/fallback inicial; se observó pantalla negra después de separar resolución interna y swapchain. |
+| `12aa701` | Corrección | Recuperación de presentación visible en Vulkan 1.1. |
+| `4af8402` | Corrección de integración | Hace compatibles entre sí los parches del probe de pantalla y scanout. |
+| `f9cf1f4` | Base funcional | Extensión panorámica de la resolución de escena. |
+| `246ae47` | Base funcional | Mantiene la preparación PICA fuera del hilo de renderizado. |
+| `7d0d6f0`, `81b1801` | Iteraciones con regresión | Cambios de fallback Uber, shaders y resolución; la selección de pipeline podía dejar un puntero nulo cuando faltaba el pipeline Uber. |
+| `8e5e518`, `e80f12a` | Base funcional/corrección | Overlay FPS y nitidez; corrección del bloque del shader de composición. |
+| `a369beb` | Corrección | Ajustes a guards de preprocesador Android. |
+| `3d45999` | Experimental con regresión | Introdujo la ruta ETC1 comprimida que se asoció con un `SIGSEGV` en la primera textura 3D. |
+| `2142b2b` | Mitigación | Deja ETC1 comprimido desactivado por defecto y conserva la decodificación estándar. |
+| `b645ff3` | Fix final de código | Añade fallback cuando no está disponible el pipeline Uber y validación antes de usar los punteros del draw. Requiere verificación en dispositivo físico. |
 
-## Funciones Android
+El merge de la línea Android Vulkan 1.1 en `main` preserva todos los commits anteriores; el merge no reescribe el historial.
 
-- HUD y controles de Ocarina ReFramed en una sola pantalla.
-- Diseños táctiles Android ajustables y minimapa por toque.
-- Salto manual asignable a X o ZR.
-- Cargador PAK para modelos compatibles de niño y adulto.
-- Menús propios de inicio, ajustes y preparación.
-- Fuentes de diálogo Regular/Bold.
-- Paquetes de texturas según el presupuesto de memoria del dispositivo.
+### Compilar con GitHub Actions
 
-## Qué necesitas
+El flujo tiene dos etapas:
 
-Debes aportar una ROM europea o estadounidense compatible, **desencriptada** y obtenida legalmente, en formato `.3ds` o `.cci`.
+1. **Android ARM64 native host** (`.github/workflows/android-native-host.yml`): ejecutar `workflow_dispatch` en la revisión deseada. Si termina correctamente, guardar el **Run ID** y el **SHA exacto** de esa ejecución.
+2. **Android native app prototype** (`.github/workflows/android-native-app.yml`): ejecutar `workflow_dispatch` con `host_run` igual al Run ID exitoso y `host_revision` igual al SHA de ese run. El flujo valida que coincidan repositorio, workflow, SHA y conclusión antes de descargar el artefacto y empaquetar el APK prototipo.
 
-- Las ROM europeas incluyen inglés, alemán, francés, español e italiano.
-- Las ROM japonesas, coreanas y taiwanesas no están garantizadas por esta edición.
-- La preparación rechaza revisiones incompatibles.
-- El APK no incluye ROM, módulo preparado ni guardados.
-- El procesamiento es local y puede tardar bastante.
+El empaquetado puede depender de secretos de firma configurados en GitHub. El APK prototipo no contiene una ROM ni código AOT privado del título. Para reproducir los resultados se necesita un dispositivo y una copia de juego obtenida legalmente; no se deben subir ROMs, claves ni datos personales a los logs o artefactos.
 
-Antes de jugar, permite que termine la preparación. Conserva una copia separada de tus guardados y utiliza el mismo canal de firma para actualizar el APK.
+### Créditos, relación con el upstream y licencias
 
-## Descargas
+Este es un fork experimental de [OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned), basado en el runtime [TriAevum](https://github.com/coccofresco/TriAevum). El proyecto original, sus autores, colaboradores, recursos y componentes de terceros conservan sus propios créditos y términos. El código de este repositorio se distribuye bajo GPL-3.0; consulta [LICENSE](LICENSE). La licencia del código no concede derechos sobre el juego ni sobre sus contenidos.
 
-Usa primero la versión oficial para hardware compatible:
+El trabajo no distribuye ROMs, archivos de juego, guardados, claves de firma ni módulos privados del título. Las instrucciones de Android para datos y guardados se encuentran en [Android startup](documentation/Android-startup.md) y [Android saves](documentation/Android-saves.md).
 
-- [Proyecto oficial OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned)
-- [Releases oficiales](https://github.com/OTPR26/Ocarina-ReTuned/releases)
-- [Informar de un problema original](https://github.com/OTPR26/Ocarina-ReTuned/issues)
+---
 
-Esta edición publica únicamente adaptaciones Android.
+## English
 
-## Limitaciones actuales en Android
+### Project status
 
-- Resoluciones altas, interpolación y texturas grandes dependen del dispositivo.
-- La primera preparación puede ser larga.
-- Los cambios de fuente pueden requerir reiniciar el APK.
-- Algunos controladores Mali pueden presentar cierres o artefactos.
-- Vulkan 1.1 no garantiza compatibilidad con todas las implementaciones.
-- El rendimiento no está garantizado, aunque se hayan reducido los requisitos.
+**Technical experiment completed; active development archived.** This fork began out of technical curiosity: to find out whether the dedicated static recompilation in *Ocarina ReTuned v0.8.1* could start and render on a mid-range Android phone whose GPU exposes only Vulkan 1.1. On the same device, the author observed the game running smoothly in emulators such as *Citra MMJ* and multi-game recompilers such as *Pocket Native*, but those did not offer the same modding flexibility as a dedicated recompilation.
 
-Las importaciones PAK se describen en [Modelos de jugador](documentation/Player-models.md). Los guardados Android se explican en [Android-saves](documentation/Android-saves.md).
+The hypothesis was **confirmed in the technical sense: the game could start and render through the Vulkan 1.1 path**, enter 3D scenes, and use TriAevum/NRI adaptations for the tested device. This does not mean the renderer is complete, every session is stable, or performance is adequate. Development was assisted primarily by artificial-intelligence tools. The author is ending active development because of limited time and lack of specialized C++ graphics-engineering experience needed to redesign the renderer. The repository is left as a public base for experienced developers to inspect, fork, and continue.
 
-## Próximos pasos de Android
+Support, maintenance, general compatibility, and any particular frame rate are not guaranteed. The observations on this page refer to the device and revisions listed below; other GPUs and drivers may behave differently.
 
-- Validación física en dispositivos Mali reales y recopilación de diagnósticos.
-- Mejorar el diagnóstico de errores de swapchain y buffer sin preparar una ROM.
-- Comparar versiones de controladores Mali antes de ampliar compatibilidad.
-- Continuar la caché incremental de preparación.
-- Ampliar la selección regional y las opciones de rendimiento Android.
+### Test device
 
-## Retroalimentación
+- **Device:** Xiaomi Redmi 10 (`21061119AL`), Android 13 (API 33).
+- **SoC/CPU:** MediaTek Helio G88, 2 Cortex-A75 cores and 6 Cortex-A55 cores.
+- **RAM:** 4 GB (approximately 3708 MiB total).
+- **GPU:** ARM Mali-G52 MC2.
+- **Vulkan:** `1.1.131`, `vendor=0x13B5`, `driver=0x06800000`.
+- **Capabilities reported as unavailable on this device:** `dynamicRendering`, `extendedDynamicState`, and core Vulkan `vkCreateRenderPass2`.
 
-Al [informar de un problema Android](https://github.com/OTPR26/Ocarina-ReTuned/issues), indica el modelo del dispositivo, versión de Android, versión del APK, controlador, ajustes gráficos y pasos exactos para reproducirlo. Menciona si se usa un paquete de texturas.
+### Technical milestones observed
 
-**No adjuntes ROMs, módulos preparados, claves de firma, credenciales ni información personal.**
+- Adapted TriAevum and NRI to initialize and render using Vulkan 1.1.131 without requiring Vulkan 1.2/1.3.
+- Added a PICA render-pass fallback based on `vkCreateRenderPass`, for the Vulkan 1.1 path when `dynamicRendering` is unavailable.
+- Stored prepared Android application data under `/storage/emulated/0/Android/media/io.github.otpr26.ocarinaretuned`, retained across app updates.
+- Resolved startup issues and observed entry into 3D areas, including the title screen, file selection, Link's House, and Kokiri Forest.
+- Translated the Android interfaces and configuration menus included by this branch into Spanish. The app has no language selector to switch back to English; another developer would need to implement one.
+- Reduced memory budgets for 4 GB devices: 48 MiB decoded-texture budget and 96 MiB GPU budget.
+- Added scalable panoramic internal 3D resolution, composition to the output size, and separation of the Android HUD/interface from scene scaling.
+- Added an Android FPS overlay and a lightweight sharpening filter in the composition pass.
+- Added shader preparation and Uber fallback selection for Vulkan, aiming to avoid synchronous specialized-shader compilation on the render thread.
+- Commit `b645ff3` completes the fallback when an Uber pipeline cannot be obtained and validates selection before dereferencing it, avoiding the known null `selectedPipeline` path.
 
-## Créditos y licencias
+These milestones describe integrated code and results observed during the author's testing; they are not an exhaustive APK certification or a guarantee that every runtime issue has been resolved.
 
-- [OTPR26](https://github.com/OTPR26) — creador y equipo del proyecto [Ocarina ReTuned](https://github.com/OTPR26/Ocarina-ReTuned).
-- [TriAevum de coccofresco](https://github.com/coccofresco/TriAevum) — runtime nativo y base de traducción.
-- [Ocarina ReFramed](https://github.com/OTPR26/OOT3DHud) — integración de juego y recursos HUD, incluido el trabajo derivado de Project Restoration.
-- [Majora ReMasked / DekUI](https://github.com/OTPR26/DekUI-Fork) — referencia de inicio y ajustes.
-- Colaboradores y probadores enumerados en los históricos, avisos y documentación del proyecto.
+### Known limitations and remaining work
 
-ReTuned Dialogue deriva de [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) bajo la [SIL Open Font License](resources/fonts/LICENSE.txt).
+- **CPU-limited performance:** measurements on the device showed approximately `cpu_ms=60–75 ms` in 3D scenes (higher in some captures), or about 12–15 FPS. GPU `submit_ms` was below 0.5 ms in some examples, so CPU-side PICA command preparation, rendering, and Vulkan 1.1 compatibility remain areas for investigation.
+- **Runtime shader compilation:** `TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS` messages indicate fragment shaders without a preloaded artifact. A persistent SPIR-V cache and worker preparation exist, but runtime compilation and multi-second freezes were still observed. Cache reuse and coverage should not be considered complete.
+- **Sharpness and resolution:** the image at `1.00x` was reported as blurry. Internal scale alone does not ensure a sharp presentation; filtering, formats, aspect ratio, and composition need validation on different devices.
+- **Panoramic 3D HUD:** in-game HUD elements—hearts, magic meter, and text—were observed stretched or misaligned with the panoramic aspect ratio. The Android touch overlay and in-game HUD are separate layers; aligning one does not prove the other is aligned.
+- **FPS counter:** the overlay counter measures Android view redraws and may reflect the screen refresh rate (for example, close to 60 Hz), not necessarily the 3D frames presented by the game core.
+- **Fullscreen:** SDL has reported `SDL rejected the requested fullscreen flavor`; behavior depends on the window and Android version.
+- **Hardware-compressed ETC1:** direct upload through `VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK` is disabled by default with `RETUNED_ANDROID_ETC1_COMPRESSED_UPLOAD=0`. The compressed path caused a `SIGSEGV` while processing the first 3D texture on the test device. The standard decode path remains in use; re-enabling compression requires fixing and testing the complete block, staging, `VkBufferImageCopy`, synchronization, and format path on real hardware.
+- **Final device validation:** the null-pipeline fix was added to the code and passed the available automated tests, but it must be retested on the Redmi 10 and other drivers. `b645ff3` is not claimed to have been confirmed in a physical APK built after that change.
+- **Per-draw cost and renderer:** allocation, state validation, Vulkan object creation/reuse, ETC1 texture loading, and the complete composition path still need profiling. A major C++ renderer redesign is outside the scope of this experiment.
 
-Los componentes incluidos conservan sus licencias y avisos originales. Las licencias del código fuente no conceden derechos sobre el contenido del juego.
+### Milestones and commits
+
+Hashes are preserved in `main` history. “Functional baseline” means a useful capability or correction was observed; it does not mean a certified release.
+
+| Commit | Classification | Milestone or regression |
+| --- | --- | --- |
+| `1dd02e0` | Functional baseline | Native PICA render passes compatible with Vulkan 1.1. |
+| `86808c5` | Functional baseline | Fixed Vulkan 1.1 attachment reference types. |
+| `1e14741`, `66303fe` | Functional baseline | App data under `Android/media` and mounting Android directories containing dots. |
+| `26ee44f` | Functional baseline | Android low-end profile and interface translation. |
+| `123ab5e` | Iteration with visual regression | Initial rendering optimization/fallback; black screen observed after separating internal resolution from the swapchain. |
+| `12aa701` | Fix | Restored visible presentation on Vulkan 1.1. |
+| `4af8402` | Integration fix | Made screen-probe and scanout patches composable. |
+| `f9cf1f4` | Functional baseline | Panoramic scene-render extent. |
+| `246ae47` | Functional baseline | Keeps PICA preparation off the render thread. |
+| `7d0d6f0`, `81b1801` | Iterations with regression | Uber fallback, shader, and resolution changes; pipeline selection could leave a null pointer when the Uber pipeline was unavailable. |
+| `8e5e518`, `e80f12a` | Functional baseline/fix | FPS overlay and sharpening; fixed the composition shader block. |
+| `a369beb` | Fix | Android preprocessor-guard adjustments. |
+| `3d45999` | Experimental with regression | Introduced the compressed ETC1 path associated with a `SIGSEGV` on the first 3D texture. |
+| `2142b2b` | Mitigation | Disables compressed ETC1 by default and retains standard decoding. |
+| `b645ff3` | Final code fix | Adds fallback when the Uber pipeline is unavailable and validates draw pointers before use. Physical-device verification is still required. |
+
+The merge of the Android Vulkan 1.1 line into `main` preserves all previous commits; the merge does not rewrite history.
+
+### Build with GitHub Actions
+
+The workflow has two stages:
+
+1. **Android ARM64 native host** (`.github/workflows/android-native-host.yml`): run `workflow_dispatch` for the desired revision. On success, record the run's **Run ID** and exact **SHA**.
+2. **Android native app prototype** (`.github/workflows/android-native-app.yml`): run `workflow_dispatch` with `host_run` set to the successful Run ID and `host_revision` set to that run's SHA. The workflow verifies repository, workflow, SHA, and conclusion before downloading the artifact and packaging the prototype APK.
+
+Packaging may require signing secrets configured in GitHub. The prototype APK does not contain a ROM or private title AOT code. Reproducing the results requires a device and a legally obtained game copy; do not upload ROMs, keys, or personal data to logs or artifacts.
+
+### Credits, upstream relationship, and licenses
+
+This is an experimental fork of [OTPR26/Ocarina-ReTuned](https://github.com/OTPR26/Ocarina-ReTuned), based on the [TriAevum](https://github.com/coccofresco/TriAevum) runtime. The original project, its authors, contributors, resources, and third-party components retain their own credits and terms. Code in this repository is distributed under GPL-3.0; see [LICENSE](LICENSE). The code license does not grant rights to the game or its content.
+
+This work does not distribute ROMs, game files, save data, signing keys, or private title modules. Android data and save guidance is available in [Android startup](documentation/Android-startup.md) and [Android saves](documentation/Android-saves.md).
