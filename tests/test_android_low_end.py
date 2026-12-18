@@ -247,6 +247,14 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('RetunedFrontend::ScreenProbeEnabled()', first_display)
             self.assertIn('TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS', first_shaders)
             texture_source = (root / 'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_textures.cpp').read_text()
+            self.assertIn(
+                '#if defined(__ANDROID__) && !defined(RETUNED_ANDROID_ETC1_COMPRESSED_UPLOAD)\n'
+                '#define RETUNED_ANDROID_ETC1_COMPRESSED_UPLOAD 0\n'
+                '#endif',
+                texture_source)
+            self.assertIn(
+                'mRetunedEtc1Compressed = RETUNED_ANDROID_ETC1_COMPRESSED_UPLOAD != 0 &&',
+                texture_source)
             self.assertIn('VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK', texture_source)
             self.assertIn('VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT', texture_source)
             self.assertIn('VK_FORMAT_FEATURE_TRANSFER_DST_BIT', texture_source)
