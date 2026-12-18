@@ -246,6 +246,7 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('fpsFrameCount++', overlayText)
             self.assertIn('FPS', overlayText)
             self.assertIn('retunedDetail*0.18', composite.read_text())
+            self.assertNotIn('\n#endif\n    imageStore(composite_output,pixel,color);', composite.read_text())
             self.assertIn(
                 'TRIAEVUM_SPIRV_CACHE_CONFIG spirv_enabled=%d pass_enabled=%d path=%s',
                 first_shaders)

@@ -308,7 +308,6 @@ def _apply_low_end_shader_fallback(root):
         '    vec3 retunedBlur=(retunedSharpLeft+retunedSharpRight+retunedSharpUp+retunedSharpDown)*0.25;\n'
         '    vec3 retunedDetail=color.rgb-retunedBlur;\n'
         '    color.rgb=clamp(color.rgb+retunedDetail*0.18,vec3(0.0),vec3(1.0));\n'
-        '#endif\n'
         '    imageStore(composite_output,pixel,color);\n',
         'Android light scene sharpening')
 
