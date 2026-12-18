@@ -61,6 +61,9 @@ jobs:
         run: |
           c++ -std=c++20 tests/etc1_vulkan_upload.cpp -o etc1-vulkan-upload-test
           ./etc1-vulkan-upload-test
+          "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++" \
+            -std=c++20 -Wall -Wextra -Werror -c tests/etc1_vulkan_upload.cpp \
+            -o etc1-vulkan-upload-android.o
       - name: Check packed integer vertex inputs
         run: |
           c++ -std=c++20 -I engine/runtime/three_ds_recomp/include tests/pica_vertex_packing.cpp engine/runtime/three_ds_recomp/src/fast/oot3d/pica_nri_vertex_input.cpp -o vertex-packing-test
