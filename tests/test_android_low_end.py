@@ -175,13 +175,14 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('nriVertexBindingStorage{}', first_draw)
             self.assertNotIn('bindingOffsets.reserve(', first_draw)
             self.assertNotIn('nriVertexBindings.reserve(', first_draw)
-            self.assertIn('AdoptNativePicaProgram(shaderIt->second, false)', first_draw)
-            self.assertNotIn(
-                'if (mNativePicaPreparationMode == NativePicaPreparationMode::Uber)\n'
-                '                return true;',
-                first_draw)
+            self.assertNotIn('AdoptNativePicaProgram(shaderIt->second, false)', first_draw)
+            self.assertNotIn('                    return true;\n', first_draw)
             self.assertIn('std::vector<uint32_t> VulkanFragmentSpirv;', first_header)
-            self.assertIn('#if defined(__ANDROID__)\n                        backgroundAcquisition);', first_draw)
+            self.assertIn(
+                '#if defined(__ANDROID__)\n'
+                '                        NativePicaPipelineAcquisition::Blocking);\n'
+                '#else\n',
+                first_draw)
             self.assertIn(
                 '#if defined(__ANDROID__)\n'
                 '                    if (mNriPicaPipelineBridge.OwnedPipelineReady(uberPipeline.Id) ||\n'

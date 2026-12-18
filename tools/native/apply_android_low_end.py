@@ -316,20 +316,7 @@ def _apply_low_end_shader_fallback(root):
         '        } else if (selectedProgram == &shaderIt->second) {\n',
         '        if (selectedPipeline == nullptr) {\n'
         '#if defined(__ANDROID__)\n'
-        '            if (mNativePicaPreparationMode == NativePicaPreparationMode::Uber) {\n'
-        '                if (!AdoptNativePicaProgram(shaderIt->second, false))\n'
-        '                    return true;\n'
-        '                selectedPipeline = &GetOrCreateNativePicaPipeline(\n'
-        '                    effectiveDraw, shaderIt->second, shaderVariant.Reactive,\n'
-        '                    shaderVariant.Domain, shaderVariant.RequestedFeatures,\n'
-        '                    shaderVariant.AppliedFeatures, true, false, false,\n'
-        '                    backgroundAcquisition);\n'
-        '                if (selectedPipeline->Vulkan == VK_NULL_HANDLE &&\n'
-        '                    !mNriPicaPipelineBridge.OwnedPipelineReady(selectedPipeline->Id))\n'
-        '                    return true;\n'
-        '                selectedProgram = &shaderIt->second;\n'
-        '                selectedDraw = &effectiveDraw;\n'
-        '            }\n'
+        '            if (mNativePicaPreparationMode != NativePicaPreparationMode::Uber) {\n'
         '#endif\n'
         '            if (selectedPipeline == nullptr) {\n'
         '                const auto completionStart = std::chrono::steady_clock::now();\n'
@@ -347,6 +334,9 @@ def _apply_low_end_shader_fallback(root):
         '                        std::max(mNativePicaPreparationCounters.MaximumCompleteMilliseconds, milliseconds);\n'
         '                }\n'
         '            }\n'
+        '#if defined(__ANDROID__)\n'
+        '            }\n'
+        '#endif\n'
         '        } else if (selectedProgram == &shaderIt->second) {\n',
         'nonblocking specialized fallback')
 
@@ -354,7 +344,7 @@ def _apply_low_end_shader_fallback(root):
         draw,
         '                        NativePicaPipelineAcquisition::Libraries);\n',
         '#if defined(__ANDROID__)\n'
-        '                        backgroundAcquisition);\n'
+        '                        NativePicaPipelineAcquisition::Blocking);\n'
         '#else\n'
         '                        NativePicaPipelineAcquisition::Libraries);\n'
         '#endif\n',

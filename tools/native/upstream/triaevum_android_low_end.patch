@@ -209,7 +209,7 @@ index 691592a1..4e33680b 100644
  
  // The smallest internal scale: an upscaler's Ultra Performance renders a third
 -// of the output per axis. The user's own render scale stays within 0.5-2.
-+// of the output per axis. The user's manual render scale is 1.00-5.00.
++// of the output per axis. The user's manual render scale is 1.00-8.00.
  inline constexpr float kMinimumUpscalerRenderScale = 1.0F / 3.0F;
  
  // An upscaler renders its output divided by its quality's factor, so its
@@ -218,14 +218,14 @@ index 691592a1..4e33680b 100644
          return std::clamp(1.0F / UpscalerScalingFactor(settings.UpscalerMode),
                            kMinimumUpscalerRenderScale, 1.0F);
 -    return std::clamp(settings.InternalResolutionScale, 0.5F, 2.0F);
-+    return std::clamp(settings.InternalResolutionScale, 1.0F, 5.0F);
++    return std::clamp(settings.InternalResolutionScale, 1.0F, 8.0F);
  }
  
  [[nodiscard]] inline RenderExtent ScaleRenderExtent(
      RenderExtent extent, float scale) {
      const float sanitized = std::isfinite(scale)
 -        ? std::clamp(scale, kMinimumUpscalerRenderScale, 2.0F) : 1.0F;
-+        ? std::clamp(scale, kMinimumUpscalerRenderScale, 5.0F) : 1.0F;
++        ? std::clamp(scale, kMinimumUpscalerRenderScale, 8.0F) : 1.0F;
      return {
          std::max(1U, static_cast<uint32_t>(std::lround(
                           static_cast<float>(extent.Width) * sanitized))),
@@ -582,7 +582,7 @@ index cf928365..68c6cd7c 100644
      value.InternalResolutionScale =
 -        std::clamp(value.InternalResolutionScale, 0.5F, 2.0F);
 +        std::clamp(std::round(value.InternalResolutionScale * 20.0F) / 20.0F,
-+                   1.0F, 5.0F);
++                   1.0F, 8.0F);
      value.FovMultiplier = std::clamp(value.FovMultiplier, 1.0F, 1.5F);
      value.TaaHistoryWeight =
          std::clamp(value.TaaHistoryWeight, 0.0F, 0.98F);
@@ -637,7 +637,7 @@ index a526d648..5adea842 100644
      ImGui::BeginDisabled(upscalerOwnsScale);
      if (ImGui::SliderFloat("Internal render scale", &mPendingRenderScale,
 -                           0.5F, 2.0F, "%.2fx")) {
-+                           1.0F, 5.0F, "%.2fx")) {
++                           1.0F, 8.0F, "%.2fx")) {
 +        mPendingRenderScale = std::round(mPendingRenderScale * 20.0F) / 20.0F;
          mRenderScaleEditing = true;
      }
@@ -650,7 +650,7 @@ index a526d648..5adea842 100644
 +    if (upscalerOwnsScale) {
 +        ImGui::TextDisabled("Render scale is set by upscaler quality.");
 +    } else {
-+        ImGui::TextDisabled("1.00x = 240p; 5.00x = 1200p. HUD/UI stay at output resolution.");
++        ImGui::TextDisabled("1.00x = 240p; 8.00x = 1920p. HUD/UI stay at output resolution.");
 +    }
      changed |= ImGui::Checkbox("VSync", &settings.VSync);
      return changed;
@@ -1070,8 +1070,8 @@ index b6171cef..482a9447 100644
      settings.InternalResolutionScale = 0.25F;
 -    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 0.5F);
 +    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 1.0F);
-+    settings.InternalResolutionScale = 5.0F;
-+    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 5.0F);
++    settings.InternalResolutionScale = 8.0F;
++    EXPECT_FLOAT_EQ(ResolveInternalResolutionScale(settings), 8.0F);
  }
  
  TEST(Oot3dAntiAliasingFramePolicy,
@@ -1311,8 +1311,8 @@ index e3ac88f1..f89b649d 100644
 +    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.55F);
 +    settings.InternalResolutionScale = 0.5F;
 +    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 1.0F);
-+    settings.InternalResolutionScale = 5.5F;
-+    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 5.0F);
++    settings.InternalResolutionScale = 8.5F;
++    EXPECT_FLOAT_EQ(GraphicsSettingsService::Validate(settings, {}).Value.InternalResolutionScale, 8.0F);
 +}
 diff --git a/runtime/three_ds_recomp/tests/oot3d_pica_display_transfer_tests.cpp b/runtime/three_ds_recomp/tests/oot3d_pica_display_transfer_tests.cpp
 index 5f8563ad..85e80b8b 100644

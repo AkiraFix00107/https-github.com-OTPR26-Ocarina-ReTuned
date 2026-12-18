@@ -9,7 +9,7 @@
 namespace RetunedFrontend {
 #if defined(__ANDROID__)
 inline constexpr float MinimumRenderScale = 1.f;
-inline constexpr float MaximumRenderScale = 5.f;
+inline constexpr float MaximumRenderScale = 8.f;
 inline constexpr float RenderScaleStep = .05f;
 inline constexpr float DefaultRenderScale = 1.f;
 #else

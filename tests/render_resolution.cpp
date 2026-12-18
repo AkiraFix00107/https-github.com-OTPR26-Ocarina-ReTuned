@@ -16,8 +16,8 @@ int main() {
     assert(extent.Width == 400 && extent.Height == 240);
     extent = AndroidNativeSceneResolution(2.f);
     assert(extent.Width == 800 && extent.Height == 480);
-    extent = AndroidNativeSceneResolution(5.f);
-    assert(extent.Width == 2000 && extent.Height == 1200);
+    extent = AndroidNativeSceneResolution(8.f);
+    assert(extent.Width == 3200 && extent.Height == 1920);
     extent = AndroidNativeSceneResolution(1.f, 2297U, 1080U);
     assert(extent.Width == 510 && extent.Height == 240);
     extent = AndroidNativeSceneResolution(2.f, 2297U, 1080U);
@@ -28,12 +28,12 @@ int main() {
     assert(extent.Width == 400 && extent.Height == 240);
     extent = GameplayResolution(640, 480, 1.5f);
     assert(extent.Width == 960 && extent.Height == 720);
-    extent = GameplayResolution(640, 480, 5.f);
-    assert(extent.Width == 3200 && extent.Height == 2400);
+    extent = GameplayResolution(640, 480, 8.f);
+    assert(extent.Width == 5120 && extent.Height == 3840);
     assert(GameplayScale(0.f) == 1.f);
     assert(std::abs(GameplayScale(1.53f) - 1.55f) < .0001f);
     assert(GameplayScale(3.f) == 3.f);
-    assert(GameplayScale(5.5f) == 5.f);
+    assert(GameplayScale(8.5f) == 8.f);
     assert(GameplayScale(std::numeric_limits<float>::quiet_NaN()) == DefaultRenderScale);
 #else
     const auto scale = GameplayScaleForHeight(720, 2160);

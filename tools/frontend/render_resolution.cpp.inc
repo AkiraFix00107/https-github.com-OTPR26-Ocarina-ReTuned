@@ -17,7 +17,7 @@
     if (upscalerOwnsScale) {
         ImGui::TextDisabled("La calidad del escalador determina la escala de renderizado.");
     } else {
-        ImGui::TextDisabled("1,00x = 240p; 5,00x = 1200p. El HUD y la interfaz mantienen la resolución de salida.");
+        ImGui::TextDisabled("1,00x = 240p; 8,00x = 1920p. El HUD y la interfaz mantienen la resolución de salida.");
     }
 #else
     const auto metrics = GraphicsSettingsRuntime::Instance().DisplayMetrics();
