@@ -47,6 +47,9 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '    }\n')
             textures = runtime / 'backends/gfx_vulkan_pica_textures.cpp'
             textures.write_text(
+                '#include "gfx_vulkan_pica_internal.h"\n'
+                '        size_t baseDecodedBytes =\n'
+                '            static_cast<size_t>(texture.Width) * texture.Height * 4U;\n'
                 '        VkFormat imageFormat = VK_FORMAT_R8G8B8A8_UNORM;\n'
                 '        uint32_t mipLevels = 1U;\n'
                 '            size_t nativeOffset = 0U;\n'
@@ -55,6 +58,11 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '                baseLevelContentHash.value_or(key.ContentHash),\n'
                 '                key.Width, key.Height,\n'
                 '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n'
+                '        uint32_t uploadWidth = texture.Width;\n'
+                '        uint32_t uploadHeight = texture.Height;\n'
+                '                            .NativeRgba8 =\n'
+                '                                std::span<const uint8_t>(pixels)\n'
+                '                                    .first(baseDecodedBytes),\n'
                 '    const auto expectedBytes = NativePicaDecodedMipChainSize(width, height, mipLevels);\n'
                 '    if (!expectedBytes.has_value() || pixels.size() != *expectedBytes || pixels.empty())\n'
                 '        throw std::runtime_error("native PICA texture upload size is invalid");\n'
@@ -66,6 +74,11 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '        const size_t bytes = static_cast<size_t>(mipWidth) * mipHeight * 4U;\n'
                 '    if (rowCount == 0U || rowOffset > height || rowCount > height - rowOffset ||\n'
                 '        static_cast<uint64_t>(width) * rowCount * 4U != pixels.size())\n')
+            upload_pass = runtime / 'oot3d/nri_pica_texture_upload_pass.cpp'
+            upload_pass.parent.mkdir(parents=True)
+            upload_pass.write_text(
+                '    if (!Available() || desc.Image == VK_NULL_HANDLE ||\n'
+                '        desc.Format == VK_FORMAT_UNDEFINED || desc.Width == 0U ||\n')
             draw = runtime / 'backends/gfx_vulkan_pica_draw.cpp'
             draw.write_text(
                 '        const auto backgroundAcquisition = mPreparationQueue\n'
@@ -148,7 +161,7 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '    if (preparation->ResolveVertex) shader.NriVertexSpirv = std::move(preparation->VertexSpirv);\n'
                 '    if (!preparation->Nri) return true;\n')
             composite = runtime / 'oot3d/scene_composite.cpp'
-            composite.parent.mkdir(parents=True)
+            composite.parent.mkdir(parents=True, exist_ok=True)
             composite.write_text('    imageStore(composite_output,pixel,color);\n')
             display = runtime / 'backends/gfx_vulkan_pica_display.cpp'
             display.write_text(
@@ -236,8 +249,21 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             texture_source = (root / 'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_textures.cpp').read_text()
             self.assertIn('VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK', texture_source)
             self.assertIn('VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT', texture_source)
+            self.assertIn('VK_FORMAT_FEATURE_TRANSFER_DST_BIT', texture_source)
             self.assertIn('texture.NativeFormat == 12U && mRetunedEtc1Compressed', texture_source)
             self.assertIn('retunedCompressedEtc', texture_source)
+            self.assertIn('RetunedAndroidEtc1::PrepareVulkanEtc1', texture_source)
+            self.assertIn('baseDecodedBytes = auxiliaryRgba8.size()', texture_source)
+            self.assertIn('.NativeRgba8 = nativeRgba8', texture_source)
+            etc1_header = root / 'runtime/three_ds_recomp/include/fast/backends/retuned_etc1_upload.h'
+            self.assertEqual(
+                etc1_header.read_text(),
+                (Path(__file__).resolve().parents[1] /
+                 'tools/native/etc1_vulkan_upload.h').read_text())
+            self.assertIn(
+                'if (desc.Format == VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK)\n'
+                '        return false;',
+                upload_pass.read_text())
             self.assertIn('#include <sys/resource.h>', lifecycle.read_text())
             self.assertIn('::setpriority(PRIO_PROCESS, 0, -8)', lifecycle.read_text())
             overlay = Path(__file__).resolve().parents[1] / 'tools/native/android/TouchOverlay.java'
