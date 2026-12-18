@@ -33,6 +33,28 @@ def _edit_runtime(path, before, after, description):
 def _apply_low_end_shader_fallback(root):
     runtime = root / 'runtime/three_ds_recomp/src/fast'
     vulkan_header = root / 'runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h'
+    shaders = runtime / 'backends/gfx_vulkan_shaders.cpp'
+    _edit_runtime(
+        shaders,
+        '        std::fprintf(stderr, "TRIAEVUM_FRAGMENT_ARTIFACT_MISS stage=%.*s source=%llu bytes=%zu\\n",\n',
+        '        std::fprintf(stderr, "TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS stage=%.*s source=%llu bytes=%zu\\n",\n',
+        'built-in shader artifact miss diagnostic')
+    _edit_runtime(
+        shaders,
+        '    mCompiledShaderCache.Configure(VulkanShaderCacheDirectory(), Renderer::ShadercCompilerContract());\n'
+        '    mNriInterop.Shaders().Configure(VulkanShaderCacheDirectory());\n',
+        '    const auto cacheDirectory = VulkanShaderCacheDirectory();\n'
+        '    mCompiledShaderCache.Configure(cacheDirectory, Renderer::ShadercCompilerContract());\n'
+        '    mNriInterop.Shaders().Configure(cacheDirectory);\n'
+        '#if defined(__ANDROID__)\n'
+        '    const auto spirvCacheDirectory = cacheDirectory.empty()\n'
+        '        ? std::string{} : (cacheDirectory / "spirv-v2").string();\n'
+        '    std::fprintf(stderr, "TRIAEVUM_SPIRV_CACHE_CONFIG spirv_enabled=%d pass_enabled=%d path=%s\\n",\n'
+        '                 mCompiledShaderCache.Enabled() ? 1 : 0,\n'
+        '                 mNriInterop.Shaders().Enabled() ? 1 : 0,\n'
+        '                 spirvCacheDirectory.c_str());\n'
+        '#endif\n',
+        'Android SPIR-V cache configuration diagnostic')
     _edit_runtime(
         vulkan_header,
         '        bool ResolveVertex = false;\n'
@@ -167,6 +189,113 @@ def _apply_low_end_shader_fallback(root):
         '#endif\n'
         '            ) {\n',
         'Android asynchronous shader task scheduling')
+    _edit_runtime(
+        draw,
+        '                } else {\n'
+        '                    PrepareNativePicaProgram(*preparation);\n'
+        '                }\n'
+        '                shader.Preparation = std::move(preparation);\n',
+        '                } else {\n'
+        '#if defined(__ANDROID__)\n'
+        '                    throw std::runtime_error(\n'
+        '                        "Android PICA shader preparation requires a worker queue");\n'
+        '#else\n'
+        '                    PrepareNativePicaProgram(*preparation);\n'
+        '#endif\n'
+        '                }\n'
+        '                shader.Preparation = std::move(preparation);\n',
+        'Android shader compilation must stay asynchronous')
+    _edit_runtime(
+        draw,
+        '        std::vector<Oot3d::PicaNriSourceVertexStream>\n'
+        '            nriDrawSourceStreams;\n'
+        '        std::vector<Oot3d::PicaNriSourceVertexAttribute>\n'
+        '            nriDrawSourceAttributes;\n'
+        '        nriDrawSourceStreams.reserve(draw.VertexBindings.size());\n'
+        '        for (const auto& binding : draw.VertexBindings) {\n'
+        '            nriDrawSourceStreams.push_back(\n'
+        '                { { binding.Binding, binding.ByteStride, binding.PerInstance }, binding.Bytes });\n'
+        '        }\n'
+        '        nriDrawSourceAttributes.reserve(draw.VertexAttributes.size());\n'
+        '        for (const auto& attribute : draw.VertexAttributes) {\n'
+        '            nriDrawSourceAttributes.push_back({ attribute.Location, attribute.Binding,\n'
+        '                                                static_cast<Oot3d::PicaNriVertexScalar>(attribute.Format),\n'
+        '                                                attribute.ComponentCount, attribute.ByteOffset });\n'
+        '        }\n',
+        '        std::array<Oot3d::PicaNriSourceVertexStream, 16>\n'
+        '            nriDrawSourceStreamStorage{};\n'
+        '        std::array<Oot3d::PicaNriSourceVertexAttribute, 16>\n'
+        '            nriDrawSourceAttributeStorage{};\n'
+        '        if (draw.VertexBindings.size() > nriDrawSourceStreamStorage.size() ||\n'
+        '            draw.VertexAttributes.size() > nriDrawSourceAttributeStorage.size())\n'
+        '            throw std::runtime_error("native PICA vertex inputs exceed Vulkan limits");\n'
+        '        for (size_t index = 0; index < draw.VertexBindings.size(); ++index) {\n'
+        '            const auto& binding = draw.VertexBindings[index];\n'
+        '            nriDrawSourceStreamStorage[index] =\n'
+        '                { { binding.Binding, binding.ByteStride, binding.PerInstance }, binding.Bytes };\n'
+        '        }\n'
+        '        for (size_t index = 0; index < draw.VertexAttributes.size(); ++index) {\n'
+        '            const auto& attribute = draw.VertexAttributes[index];\n'
+        '            nriDrawSourceAttributeStorage[index] = {\n'
+        '                attribute.Location, attribute.Binding,\n'
+        '                static_cast<Oot3d::PicaNriVertexScalar>(attribute.Format),\n'
+        '                attribute.ComponentCount, attribute.ByteOffset };\n'
+        '        }\n'
+        '        const std::span<const Oot3d::PicaNriSourceVertexStream>\n'
+        '            nriDrawSourceStreams(nriDrawSourceStreamStorage.data(),\n'
+        '                                 draw.VertexBindings.size());\n'
+        '        const std::span<const Oot3d::PicaNriSourceVertexAttribute>\n'
+        '            nriDrawSourceAttributes(nriDrawSourceAttributeStorage.data(),\n'
+        '                                    draw.VertexAttributes.size());\n',
+        'per-draw vertex input allocation removal')
+    _edit_runtime(
+        draw,
+        '        std::vector<std::pair<uint32_t, VkDeviceSize>> bindingOffsets;\n'
+        '        bindingOffsets.reserve(geometry.SourceBindings.size());\n'
+        '        for (const auto& binding : geometry.SourceBindings) {\n'
+        '            bindingOffsets.emplace_back(binding.Binding, geometryBaseOffset + binding.Offset);\n'
+        '        }\n'
+        '        std::vector<Oot3d::NriPicaVertexBufferBindingDesc>\n'
+        '            nriVertexBindings;\n'
+        '        if (geometry.PackedValid) {\n'
+        '            nriVertexBindings.reserve(geometry.PackedBindings.size());\n'
+        '            for (const auto& binding : geometry.PackedBindings) {\n'
+        '                nriVertexBindings.push_back({\n'
+        '                    binding.Binding,\n'
+        '                    geometryBaseOffset + binding.Offset,\n'
+        '                    binding.Size,\n'
+        '                    binding.Stride,\n'
+        '                });\n'
+        '            }\n'
+        '        }\n',
+        '        std::array<std::pair<uint32_t, VkDeviceSize>, 16>\n'
+        '            bindingOffsetStorage{};\n'
+        '        std::array<Oot3d::NriPicaVertexBufferBindingDesc, 16>\n'
+        '            nriVertexBindingStorage{};\n'
+        '        if (geometry.SourceBindings.size() > bindingOffsetStorage.size() ||\n'
+        '            (geometry.PackedValid &&\n'
+        '             geometry.PackedBindings.size() > nriVertexBindingStorage.size()))\n'
+        '            throw std::runtime_error("native PICA geometry exceeds Vulkan binding limits");\n'
+        '        for (size_t index = 0; index < geometry.SourceBindings.size(); ++index) {\n'
+        '            const auto& binding = geometry.SourceBindings[index];\n'
+        '            bindingOffsetStorage[index] =\n'
+        '                {binding.Binding, geometryBaseOffset + binding.Offset};\n'
+        '        }\n'
+        '        if (geometry.PackedValid) {\n'
+        '            for (size_t index = 0; index < geometry.PackedBindings.size(); ++index) {\n'
+        '                const auto& binding = geometry.PackedBindings[index];\n'
+        '                nriVertexBindingStorage[index] = {\n'
+        '                    binding.Binding, geometryBaseOffset + binding.Offset,\n'
+        '                    binding.Size, binding.Stride};\n'
+        '            }\n'
+        '        }\n'
+        '        const std::span<const std::pair<uint32_t, VkDeviceSize>>\n'
+        '            bindingOffsets(bindingOffsetStorage.data(),\n'
+        '                           geometry.SourceBindings.size());\n'
+        '        const std::span<const Oot3d::NriPicaVertexBufferBindingDesc>\n'
+        '            nriVertexBindings(nriVertexBindingStorage.data(),\n'
+        '                geometry.PackedValid ? geometry.PackedBindings.size() : 0U);\n',
+        'per-draw geometry binding allocation removal')
     _edit_runtime(
         draw,
         '        if (selectedPipeline == nullptr) {\n'

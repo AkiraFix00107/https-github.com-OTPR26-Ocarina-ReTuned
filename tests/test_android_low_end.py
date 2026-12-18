@@ -23,6 +23,11 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             (runtime / 'backends').mkdir(parents=True)
             header = root / 'runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h'
             header.parent.mkdir(parents=True)
+            shaders = runtime / 'backends/gfx_vulkan_shaders.cpp'
+            shaders.write_text(
+                '        std::fprintf(stderr, "TRIAEVUM_FRAGMENT_ARTIFACT_MISS stage=%.*s source=%llu bytes=%zu\\n",\n'
+                '    mCompiledShaderCache.Configure(VulkanShaderCacheDirectory(), Renderer::ShadercCompilerContract());\n'
+                '    mNriInterop.Shaders().Configure(VulkanShaderCacheDirectory());\n')
             header.write_text(
                 '        bool ResolveVertex = false;\n'
                 '        bool Nri = false;\n'
@@ -45,6 +50,14 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '            if (preparation->Nri)\n'
                 '                preparation->FragmentSource = std::string(effectiveDraw.FragmentShaderSource);\n'
                 '            if (preparation->ResolveVertex || preparation->Nri) {\n'
+                '                if (mPreparationQueue) {\n'
+                '                    preparation->Task = mPreparationQueue->Submit(\n'
+                '                        [this, preparation] { PrepareNativePicaProgram(*preparation); });\n'
+                '                    ++mNativePicaPreparationCounters.ProgramTasks;\n'
+                '                } else {\n'
+                '                    PrepareNativePicaProgram(*preparation);\n'
+                '                }\n'
+                '                shader.Preparation = std::move(preparation);\n'
                 '                        NativePicaPipelineAcquisition::Libraries);\n'
                 '                    if (mNriPicaPipelineBridge.OwnedPipelineReady(uberPipeline.Id)) {\n'
                 '        if (selectedPipeline == nullptr) {\n'
@@ -62,7 +75,40 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '                mNativePicaPreparationCounters.MaximumCompleteMilliseconds =\n'
                 '                    std::max(mNativePicaPreparationCounters.MaximumCompleteMilliseconds, milliseconds);\n'
                 '            }\n'
-                '        } else if (selectedProgram == &shaderIt->second) {\n')
+                '        } else if (selectedProgram == &shaderIt->second) {\n'
+                '        std::vector<Oot3d::PicaNriSourceVertexStream>\n'
+                '            nriDrawSourceStreams;\n'
+                '        std::vector<Oot3d::PicaNriSourceVertexAttribute>\n'
+                '            nriDrawSourceAttributes;\n'
+                '        nriDrawSourceStreams.reserve(draw.VertexBindings.size());\n'
+                '        for (const auto& binding : draw.VertexBindings) {\n'
+                '            nriDrawSourceStreams.push_back(\n'
+                '                { { binding.Binding, binding.ByteStride, binding.PerInstance }, binding.Bytes });\n'
+                '        }\n'
+                '        nriDrawSourceAttributes.reserve(draw.VertexAttributes.size());\n'
+                '        for (const auto& attribute : draw.VertexAttributes) {\n'
+                '            nriDrawSourceAttributes.push_back({ attribute.Location, attribute.Binding,\n'
+                '                                                static_cast<Oot3d::PicaNriVertexScalar>(attribute.Format),\n'
+                '                                                attribute.ComponentCount, attribute.ByteOffset });\n'
+                '        }\n'
+                '        std::vector<std::pair<uint32_t, VkDeviceSize>> bindingOffsets;\n'
+                '        bindingOffsets.reserve(geometry.SourceBindings.size());\n'
+                '        for (const auto& binding : geometry.SourceBindings) {\n'
+                '            bindingOffsets.emplace_back(binding.Binding, geometryBaseOffset + binding.Offset);\n'
+                '        }\n'
+                '        std::vector<Oot3d::NriPicaVertexBufferBindingDesc>\n'
+                '            nriVertexBindings;\n'
+                '        if (geometry.PackedValid) {\n'
+                '            nriVertexBindings.reserve(geometry.PackedBindings.size());\n'
+                '            for (const auto& binding : geometry.PackedBindings) {\n'
+                '                nriVertexBindings.push_back({\n'
+                '                    binding.Binding,\n'
+                '                    geometryBaseOffset + binding.Offset,\n'
+                '                    binding.Size,\n'
+                '                    binding.Stride,\n'
+                '                });\n'
+                '            }\n'
+                '        }\n')
             pipelines = runtime / 'backends/gfx_vulkan_pica_pipelines.cpp'
             pipelines.write_text(
                 '    const auto fragment = ResolveNativePicaShaderSpirv(draw.FragmentShaderSource,\n'
@@ -89,12 +135,14 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             first_draw = draw.read_text()
             first_header = header.read_text()
             first_pipelines = pipelines.read_text()
+            first_shaders = shaders.read_text()
             low_end._apply_low_end_shader_fallback(root)
 
             self.assertEqual(lifecycle.read_text(), first_lifecycle)
             self.assertEqual(draw.read_text(), first_draw)
             self.assertEqual(header.read_text(), first_header)
             self.assertEqual(pipelines.read_text(), first_pipelines)
+            self.assertEqual(shaders.read_text(), first_shaders)
             self.assertEqual(
                 display.read_text(),
                 '        const auto presentation = FitNativePicaPresentation(\n'
@@ -114,6 +162,19 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('backgroundAcquisition', first_draw)
             self.assertIn('preparation->ResolveVulkanFragment = true;', first_draw)
             self.assertIn('|| preparation->ResolveVulkanFragment', first_draw)
+            self.assertIn(
+                '#if defined(__ANDROID__)\n'
+                '                    throw std::runtime_error(\n'
+                '                        "Android PICA shader preparation requires a worker queue");\n'
+                '#else\n',
+                first_draw)
+            self.assertIn('nriDrawSourceStreamStorage{}', first_draw)
+            self.assertIn('nriDrawSourceAttributeStorage{}', first_draw)
+            self.assertNotIn('nriDrawSourceStreams.reserve(', first_draw)
+            self.assertIn('bindingOffsetStorage{}', first_draw)
+            self.assertIn('nriVertexBindingStorage{}', first_draw)
+            self.assertNotIn('bindingOffsets.reserve(', first_draw)
+            self.assertNotIn('nriVertexBindings.reserve(', first_draw)
             self.assertIn('AdoptNativePicaProgram(shaderIt->second, false)', first_draw)
             self.assertNotIn(
                 'if (mNativePicaPreparationMode == NativePicaPreparationMode::Uber)\n'
@@ -143,6 +204,10 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('static_cast<float>(display.Width)', first_display)
             self.assertIn('static_cast<float>(display.Height)', first_display)
             self.assertIn('RetunedFrontend::ScreenProbeEnabled()', first_display)
+            self.assertIn('TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS', first_shaders)
+            self.assertIn(
+                'TRIAEVUM_SPIRV_CACHE_CONFIG spirv_enabled=%d pass_enabled=%d path=%s',
+                first_shaders)
 
 
 if __name__ == '__main__':
