@@ -293,6 +293,25 @@ def _apply_low_end_shader_fallback(root):
         '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n',
         'Android compressed ETC1 no RGBA grass cache')
 
+    composite = runtime / 'oot3d/scene_composite.cpp'
+    _edit_runtime(
+        composite,
+        '    imageStore(composite_output,pixel,color);\n',
+        '    vec3 retunedSharpRight=texture(sampler2D(scene_color,composite_sampler),\n'
+        '        clamp(uv+vec2(state.inverse_size.x,0.0),vec2(0.0),vec2(1.0))).rgb;\n'
+        '    vec3 retunedSharpLeft=texture(sampler2D(scene_color,composite_sampler),\n'
+        '        clamp(uv-vec2(state.inverse_size.x,0.0),vec2(0.0),vec2(1.0))).rgb;\n'
+        '    vec3 retunedSharpDown=texture(sampler2D(scene_color,composite_sampler),\n'
+        '        clamp(uv+vec2(0.0,state.inverse_size.y),vec2(0.0),vec2(1.0))).rgb;\n'
+        '    vec3 retunedSharpUp=texture(sampler2D(scene_color,composite_sampler),\n'
+        '        clamp(uv-vec2(0.0,state.inverse_size.y),vec2(0.0),vec2(1.0))).rgb;\n'
+        '    vec3 retunedBlur=(retunedSharpLeft+retunedSharpRight+retunedSharpUp+retunedSharpDown)*0.25;\n'
+        '    vec3 retunedDetail=color.rgb-retunedBlur;\n'
+        '    color.rgb=clamp(color.rgb+retunedDetail*0.18,vec3(0.0),vec3(1.0));\n'
+        '#endif\n'
+        '    imageStore(composite_output,pixel,color);\n',
+        'Android light scene sharpening')
+
     draw = runtime / 'backends/gfx_vulkan_pica_draw.cpp'
     _edit_runtime(
         draw,

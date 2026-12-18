@@ -147,6 +147,9 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '    if (!preparation.Nri) return;\n'
                 '    if (preparation->ResolveVertex) shader.NriVertexSpirv = std::move(preparation->VertexSpirv);\n'
                 '    if (!preparation->Nri) return true;\n')
+            composite = runtime / 'oot3d/scene_composite.cpp'
+            composite.parent.mkdir(parents=True)
+            composite.write_text('    imageStore(composite_output,pixel,color);\n')
             display = runtime / 'backends/gfx_vulkan_pica_display.cpp'
             display.write_text(
                 '        const auto presentation = FitNativePicaPresentation(\n'
@@ -237,6 +240,12 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('retunedCompressedEtc', textures)
             self.assertIn('#include <sys/resource.h>', lifecycle.read_text())
             self.assertIn('::setpriority(PRIO_PROCESS, 0, -8)', lifecycle.read_text())
+            overlay = Path(__file__).resolve().parents[1] / 'tools/native/android/TouchOverlay.java'
+            overlayText = overlay.read_text()
+            self.assertIn('liveFps', overlayText)
+            self.assertIn('fpsFrameCount++', overlayText)
+            self.assertIn('FPS', overlayText)
+            self.assertIn('retunedDetail*0.18', composite.read_text())
             self.assertIn(
                 'TRIAEVUM_SPIRV_CACHE_CONFIG spirv_enabled=%d pass_enabled=%d path=%s',
                 first_shaders)

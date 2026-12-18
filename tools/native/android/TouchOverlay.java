@@ -30,6 +30,9 @@ public final class TouchOverlay extends View {
     private static native void displayMetrics(float density,float height);
     private static native int state(); // ready, menu, configured visibility
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private long fpsWindowStart=android.os.SystemClock.elapsedRealtime();
+    private int fpsFrameCount=0;
+    private float liveFps=0f;
     private final ArrayList<Control> controls=new ArrayList<>();
     private final SparseArray<Control> fingers=new SparseArray<>();
     private boolean menu=true, shown=true, configured=true, ready=false, blockedByMenu=false, floating=true, extras=false, itemIcons=false;
@@ -320,6 +323,18 @@ public final class TouchOverlay extends View {
     @Override protected void onSizeChanged(int w,int h,int ow,int oh) {cancelInputs();try{displayMetrics(getResources().getDisplayMetrics().density,h);}catch(UnsatisfiedLinkError ignored){}layoutControls();}
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        fpsFrameCount++;
+        long fpsNow=android.os.SystemClock.elapsedRealtime();
+        long fpsElapsed=fpsNow-fpsWindowStart;
+        if(fpsElapsed>=500){liveFps=fpsFrameCount*1000f/fpsElapsed;fpsFrameCount=0;fpsWindowStart=fpsNow;}
+        float fpsTextSize=12*getResources().getDisplayMetrics().density;
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0x9909090f);paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));paint.setTextAlign(Paint.Align.LEFT);paint.setTextSize(fpsTextSize);
+        String fpsLabel=String.format(java.util.Locale.US,"%.1f FPS",liveFps);
+        float fpsPadding=6*getResources().getDisplayMetrics().density;
+        float fpsWidth=paint.measureText(fpsLabel)+fpsPadding*2;
+        float fpsHeight=fpsTextSize+fpsPadding*2;
+        canvas.drawRoundRect(fpsPadding,fpsPadding,fpsPadding+fpsWidth,fpsPadding+fpsHeight,4*getResources().getDisplayMetrics().density,4*getResources().getDisplayMetrics().density,paint);
+        paint.setColor(0xffffffff);canvas.drawText(fpsLabel,fpsPadding*2,fpsPadding*2+fpsTextSize*.78f,paint);
         try {
             int current=state();
             float scale=size();boolean sizesChanged=false;
