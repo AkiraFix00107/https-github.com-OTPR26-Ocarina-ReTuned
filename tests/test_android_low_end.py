@@ -16,6 +16,14 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             root = Path(temporary)
             runtime = root / 'runtime/three_ds_recomp/src/fast'
             (runtime / 'backends').mkdir(parents=True)
+            header = root / 'runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h'
+            header.parent.mkdir(parents=True)
+            header.write_text(
+                '        bool ResolveVertex = false;\n'
+                '        bool Nri = false;\n'
+                '        std::vector<uint32_t> VertexSpirv;\n'
+                '        std::vector<uint32_t> NriFragmentSpirv;\n'
+                '        std::vector<uint32_t> NriVertexSpirv;\n')
             lifecycle = runtime / 'backends/gfx_vulkan_lifecycle.cpp'
             lifecycle.write_text(
                 '    if ((mNativePicaPreparationMode == NativePicaPreparationMode::Hybrid ||\n'
@@ -28,21 +36,72 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             draw.write_text(
                 '        const auto backgroundAcquisition = mPreparationQueue\n'
                 '            ? NativePicaPipelineAcquisition::Background : NativePicaPipelineAcquisition::Blocking;\n'
+                '            preparation->Nri = mNriPicaPipelineBridge.Available();\n'
+                '            if (preparation->Nri)\n'
+                '                preparation->FragmentSource = std::string(effectiveDraw.FragmentShaderSource);\n'
+                '            if (preparation->ResolveVertex || preparation->Nri) {\n'
                 '                        NativePicaPipelineAcquisition::Libraries);\n'
                 '                    if (mNriPicaPipelineBridge.OwnedPipelineReady(uberPipeline.Id)) {\n'
                 '        if (selectedPipeline == nullptr) {\n'
                 '            const auto completionStart = std::chrono::steady_clock::now();\n'
-                '            AdoptNativePicaProgram(shaderIt->second, true);\n')
+                '            AdoptNativePicaProgram(shaderIt->second, true);\n'
+                '            selectedPipeline = &GetOrCreateNativePicaPipeline(\n'
+                '                effectiveDraw, shaderIt->second, shaderVariant.Reactive,\n'
+                '                shaderVariant.Domain, shaderVariant.RequestedFeatures,\n'
+                '                shaderVariant.AppliedFeatures);\n'
+                '            if (mPreparationQueue) {\n'
+                '                ++mNativePicaPreparationCounters.CompletedDraws;\n'
+                '                const double milliseconds = std::chrono::duration<double, std::milli>(\n'
+                '                    std::chrono::steady_clock::now() - completionStart).count();\n'
+                '                mNativePicaPreparationCounters.CompleteMilliseconds += milliseconds;\n'
+                '                mNativePicaPreparationCounters.MaximumCompleteMilliseconds =\n'
+                '                    std::max(mNativePicaPreparationCounters.MaximumCompleteMilliseconds, milliseconds);\n'
+                '            }\n'
+                '        } else if (selectedProgram == &shaderIt->second) {\n')
+            pipelines = runtime / 'backends/gfx_vulkan_pica_pipelines.cpp'
+            pipelines.write_text(
+                '    const auto fragment = ResolveNativePicaShaderSpirv(draw.FragmentShaderSource,\n'
+                '        Oot3d::PicaAotShaderStage::Fragment, false, "native_pica_fallback.frag");\n'
+                '    } catch (const std::exception& exception) {\n'
+                '        preparation.CompileError = exception.what();\n'
+                '        preparation.ResolveVertex = false;\n'
+                '        preparation.Nri = false;\n'
+                '        preparation.VertexSource = "!";\n'
+                '        return;\n'
+                '    }\n'
+                '    if (!preparation.Nri) return;\n'
+                '    if (preparation->ResolveVertex) shader.NriVertexSpirv = std::move(preparation->VertexSpirv);\n'
+                '    if (!preparation->Nri) return true;\n')
+            display = runtime / 'backends/gfx_vulkan_pica_display.cpp'
+            display.write_text(
+                '        const auto presentation = FitNativePicaPresentation(\n'
+                '            mSwapchainExtent.width, mSwapchainExtent.height,\n'
+                '            static_cast<float>(display.Height),\n'
+                '            static_cast<float>(display.Width));\n')
 
             low_end._apply_low_end_shader_fallback(root)
             first_lifecycle = lifecycle.read_text()
             first_draw = draw.read_text()
+            first_header = header.read_text()
+            first_pipelines = pipelines.read_text()
+            first_display = display.read_text()
             low_end._apply_low_end_shader_fallback(root)
 
             self.assertEqual(lifecycle.read_text(), first_lifecycle)
             self.assertEqual(draw.read_text(), first_draw)
+            self.assertEqual(header.read_text(), first_header)
+            self.assertEqual(pipelines.read_text(), first_pipelines)
+            self.assertEqual(display.read_text(), first_display)
             self.assertIn('#if defined(__ANDROID__)\n    mNativePicaPreparationMode = NativePicaPreparationMode::Uber;', first_lifecycle)
             self.assertIn('backgroundAcquisition', first_draw)
+            self.assertIn('preparation->ResolveVulkanFragment = true;', first_draw)
+            self.assertIn('|| preparation->ResolveVulkanFragment', first_draw)
+            self.assertIn('AdoptNativePicaProgram(shaderIt->second, false)', first_draw)
+            self.assertNotIn(
+                'if (mNativePicaPreparationMode == NativePicaPreparationMode::Uber)\n'
+                '                return true;',
+                first_draw)
+            self.assertIn('std::vector<uint32_t> VulkanFragmentSpirv;', first_header)
             self.assertIn('#if defined(__ANDROID__)\n                        backgroundAcquisition);', first_draw)
             self.assertIn(
                 '#if defined(__ANDROID__)\n'
@@ -53,10 +112,18 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '#endif\n',
                 first_draw)
             self.assertIn(
-                'if (mNativePicaPreparationMode == NativePicaPreparationMode::Uber)\n'
-                '                return true;',
-                first_draw)
-            self.assertNotIn('return false;', first_draw)
+                '#if defined(__ANDROID__)\n'
+                '    const auto fragment = shader.VulkanFragmentSpirv.empty()\n',
+                first_pipelines)
+            self.assertIn(
+                '#else\n'
+                '    const auto fragment = ResolveNativePicaShaderSpirv(draw.FragmentShaderSource,',
+                first_pipelines)
+            self.assertIn(
+                'shader.VulkanFragmentSpirv = std::move(preparation->VulkanFragmentSpirv);',
+                first_pipelines)
+            self.assertIn('static_cast<float>(display.Width)', first_display)
+            self.assertIn('static_cast<float>(display.Height)', first_display)
 
 
 if __name__ == '__main__':
