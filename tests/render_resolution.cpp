@@ -18,6 +18,14 @@ int main() {
     assert(extent.Width == 800 && extent.Height == 480);
     extent = AndroidNativeSceneResolution(5.f);
     assert(extent.Width == 2000 && extent.Height == 1200);
+    extent = AndroidNativeSceneResolution(1.f, 2297U, 1080U);
+    assert(extent.Width == 510 && extent.Height == 240);
+    extent = AndroidNativeSceneResolution(2.f, 2297U, 1080U);
+    assert(extent.Width == 1021 && extent.Height == 480);
+    extent = AndroidNativeSceneResolution(1.f, 2400U, 1080U);
+    assert(extent.Width == 533 && extent.Height == 240);
+    extent = AndroidNativeSceneResolution(1.f, 0U, 1080U);
+    assert(extent.Width == 400 && extent.Height == 240);
     extent = GameplayResolution(640, 480, 1.5f);
     assert(extent.Width == 960 && extent.Height == 720);
     extent = GameplayResolution(640, 480, 5.f);
