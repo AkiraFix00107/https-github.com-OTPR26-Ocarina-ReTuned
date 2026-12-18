@@ -33,15 +33,39 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '        bool Nri = false;\n'
                 '        std::vector<uint32_t> VertexSpirv;\n'
                 '        std::vector<uint32_t> NriFragmentSpirv;\n'
-                '        std::vector<uint32_t> NriVertexSpirv;\n')
+                '        std::vector<uint32_t> NriVertexSpirv;\n'
+                '    std::map<NativePicaTextureKey, TextureRecord> mNativePicaTextures;\n')
             lifecycle = runtime / 'backends/gfx_vulkan_lifecycle.cpp'
             lifecycle.write_text(
+                '#include "gfx_vulkan_internal.h"\n'
+                'void GfxRenderingAPIVulkan::Init() {\n'
                 '    if ((mNativePicaPreparationMode == NativePicaPreparationMode::Hybrid ||\n'
                 '         mNativePicaPreparationMode == NativePicaPreparationMode::Uber) &&\n'
                 '        (!mGraphicsPipelineLibrariesEnabled || !mNriPicaPipelineBridge.OwnedDrawsEnabled())) {\n'
                 '        // No prepared parts to link: specialized programs complete instead.\n'
                 '        mNativePicaPreparationMode = NativePicaPreparationMode::Complete;\n'
                 '    }\n')
+            textures = runtime / 'backends/gfx_vulkan_pica_textures.cpp'
+            textures.write_text(
+                '        VkFormat imageFormat = VK_FORMAT_R8G8B8A8_UNORM;\n'
+                '        uint32_t mipLevels = 1U;\n'
+                '            size_t nativeOffset = 0U;\n'
+                '            for (uint32_t level = 0U; level < mipLevels; ++level) {\n'
+                '            Oot3d::GrassTextureSourceCache::Instance().ObserveDecoded(\n'
+                '                baseLevelContentHash.value_or(key.ContentHash),\n'
+                '                key.Width, key.Height,\n'
+                '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n'
+                '    const auto expectedBytes = NativePicaDecodedMipChainSize(width, height, mipLevels);\n'
+                '    if (!expectedBytes.has_value() || pixels.size() != *expectedBytes || pixels.empty())\n'
+                '        throw std::runtime_error("native PICA texture upload size is invalid");\n'
+                '    CreateNativePicaTextureStorage(texture, width, height, mipLevels, format, storageView);\n'
+                '    size_t offset = 0U;\n'
+                '    for (uint32_t level = 0U; level < mipLevels; ++level) {\n'
+                '        const uint32_t mipWidth = std::max(1U, width >> level);\n'
+                '        const uint32_t mipHeight = std::max(1U, height >> level);\n'
+                '        const size_t bytes = static_cast<size_t>(mipWidth) * mipHeight * 4U;\n'
+                '    if (rowCount == 0U || rowOffset > height || rowCount > height - rowOffset ||\n'
+                '        static_cast<uint64_t>(width) * rowCount * 4U != pixels.size())\n')
             draw = runtime / 'backends/gfx_vulkan_pica_draw.cpp'
             draw.write_text(
                 '        const auto backgroundAcquisition = mPreparationQueue\n'
@@ -206,6 +230,13 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('static_cast<float>(display.Height)', first_display)
             self.assertIn('RetunedFrontend::ScreenProbeEnabled()', first_display)
             self.assertIn('TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS', first_shaders)
+            textures = (root / 'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_textures.cpp').read_text()
+            self.assertIn('VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK', textures)
+            self.assertIn('VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT', textures)
+            self.assertIn('texture.NativeFormat == 12U && mRetunedEtc1Compressed', textures)
+            self.assertIn('retunedCompressedEtc', textures)
+            self.assertIn('#include <sys/resource.h>', lifecycle.read_text())
+            self.assertIn('::setpriority(PRIO_PROCESS, 0, -8)', lifecycle.read_text())
             self.assertIn(
                 'TRIAEVUM_SPIRV_CACHE_CONFIG spirv_enabled=%d pass_enabled=%d path=%s',
                 first_shaders)

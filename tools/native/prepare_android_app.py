@@ -544,6 +544,8 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             '            android.system.Os.setenv("RETUNED_RESOURCE_DIRECTORY", dataRoot, true);\n'
             '            android.system.Os.setenv("TRIAEVUM_RENDERER_CACHE_DIR",\n'
             '                    new java.io.File(dataRoot, "cache/spirv").getAbsolutePath(), true);\n'
+            '            android.os.Process.setThreadPriority(android.os.Process.myTid(),\n'
+            '                    android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);\n'
             '        } catch (Exception error) {\n'
             '            StartupDiagnostics.failure(this, error);\n'
             '            throw new IllegalStateException("Prepared game storage is unavailable.", error);\n'

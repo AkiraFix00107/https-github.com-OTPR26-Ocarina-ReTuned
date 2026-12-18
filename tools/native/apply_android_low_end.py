@@ -145,6 +145,9 @@ def _apply_low_end_shader_fallback(root):
         'asynchronous Vulkan fragment adoption')
 
     lifecycle = runtime / 'backends/gfx_vulkan_lifecycle.cpp'
+    lifecycle_text = lifecycle.read_text()
+    if '#include <sys/resource.h>' not in lifecycle_text:
+        lifecycle.write_text('#include <sys/resource.h>\n' + lifecycle_text)
     _edit_runtime(
         lifecycle,
         '    if ((mNativePicaPreparationMode == NativePicaPreparationMode::Hybrid ||\n'
@@ -164,6 +167,131 @@ def _apply_low_end_shader_fallback(root):
         '    }\n'
         '#endif\n',
         'shader fallback mode')
+
+    _edit_runtime(
+        lifecycle,
+        'void GfxRenderingAPIVulkan::Init() {\n',
+        'void GfxRenderingAPIVulkan::Init() {\n'
+        '#if defined(__ANDROID__)\n'
+        '    ::setpriority(PRIO_PROCESS, 0, -8);\n'
+        '#endif\n',
+        'Android render thread priority')
+
+    vulkan_header = root / 'runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h'
+    _edit_runtime(
+        vulkan_header,
+        '    std::map<NativePicaTextureKey, TextureRecord> mNativePicaTextures;\n',
+        '    bool mRetunedEtc1Compressed = false;\n'
+        '    bool mRetunedEtc1FormatQueried = false;\n'
+        '    std::map<NativePicaTextureKey, TextureRecord> mNativePicaTextures;\n',
+        'Android ETC1 texture format state')
+
+    textures = runtime / 'backends/gfx_vulkan_pica_textures.cpp'
+    _edit_runtime(
+        textures,
+        '        VkFormat imageFormat = VK_FORMAT_R8G8B8A8_UNORM;\n'
+        '        uint32_t mipLevels = 1U;\n',
+        '        VkFormat imageFormat = VK_FORMAT_R8G8B8A8_UNORM;\n'
+        '        uint32_t mipLevels = 1U;\n'
+        '#if defined(__ANDROID__)\n'
+        '        if (!mRetunedEtc1FormatQueried) {\n'
+        '            mRetunedEtc1FormatQueried = true;\n'
+        '            VkFormatProperties formatProperties{};\n'
+        '            vkGetPhysicalDeviceFormatProperties(\n'
+        '                mPhysicalDevice, VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK,\n'
+        '                &formatProperties);\n'
+        '            mRetunedEtc1Compressed =\n'
+        '                (formatProperties.optimalTilingFeatures &\n'
+        '                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0U;\n'
+        '            std::fprintf(stderr, "TRIAEVUM_ETC1_HW_SUPPORT compressed=%d\\n",\n'
+        '                         mRetunedEtc1Compressed ? 1 : 0);\n'
+        '        }\n'
+        '#endif\n',
+        'Android ETC1 format capability probe')
+
+    _edit_runtime(
+        textures,
+        '            size_t nativeOffset = 0U;\n'
+        '            for (uint32_t level = 0U; level < mipLevels; ++level) {\n',
+        '            size_t nativeOffset = 0U;\n'
+        '#if defined(__ANDROID__)\n'
+        '            if (texture.NativeFormat == 12U && mRetunedEtc1Compressed) {\n'
+        '                imageFormat = VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK;\n'
+        '                for (uint32_t level = 0U; level < mipLevels; ++level) {\n'
+        '                    const uint32_t mipWidth = std::max(1U, static_cast<uint32_t>(texture.Width) >> level);\n'
+        '                    const uint32_t mipHeight = std::max(1U, static_cast<uint32_t>(texture.Height) >> level);\n'
+        '                    const auto encodedBytes = NativePicaEncodedMipSize(\n'
+        '                        texture.NativeFormat, mipWidth, mipHeight);\n'
+        '                    if (!encodedBytes.has_value() || nativeOffset > texture.NativeBytes.size() ||\n'
+        '                        *encodedBytes > texture.NativeBytes.size() - nativeOffset)\n'
+        '                        throw std::runtime_error("native PICA ETC1 mip chain is truncated");\n'
+        '                    if (level == 0U) baseNativeBytes = *encodedBytes;\n'
+        '                    pixels.insert(pixels.end(), texture.NativeBytes.begin() + nativeOffset,\n'
+        '                                   texture.NativeBytes.begin() + nativeOffset + *encodedBytes);\n'
+        '                    nativeOffset += *encodedBytes;\n'
+        '                }\n'
+        '                baseDecodedBytes = pixels.size();\n'
+        '            } else\n        '#endif\n'
+        '            for (uint32_t level = 0U; level < mipLevels; ++level) {\n',
+        'Android ETC1 compressed mip packing')
+
+    _edit_runtime(
+        textures,
+        '    const auto expectedBytes = NativePicaDecodedMipChainSize(width, height, mipLevels);\n'
+        '    if (!expectedBytes.has_value() || pixels.size() != *expectedBytes || pixels.empty())\n'
+        '        throw std::runtime_error("native PICA texture upload size is invalid");\n'
+        '    CreateNativePicaTextureStorage(texture, width, height, mipLevels, format, storageView);\n'
+        '    size_t offset = 0U;\n'
+        '    for (uint32_t level = 0U; level < mipLevels; ++level) {\n'
+        '        const uint32_t mipWidth = std::max(1U, width >> level);\n'
+        '        const uint32_t mipHeight = std::max(1U, height >> level);\n'
+        '        const size_t bytes = static_cast<size_t>(mipWidth) * mipHeight * 4U;\n',
+        '    const bool retunedCompressedEtc = format == VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK;\n'
+        '    size_t expectedBytes = 0U;\n'
+        '    for (uint32_t level = 0U; level < mipLevels; ++level) {\n'
+        '        const uint32_t mipWidth = std::max(1U, width >> level);\n'
+        '        const uint32_t mipHeight = std::max(1U, height >> level);\n'
+        '        expectedBytes += retunedCompressedEtc\n'
+        '            ? static_cast<size_t>((mipWidth + 3U) / 4U) * ((mipHeight + 3U) / 4U) * 8U\n'
+        '            : static_cast<size_t>(mipWidth) * mipHeight * 4U;\n'
+        '    }\n'
+        '    if (pixels.size() != expectedBytes || pixels.empty())\n'
+        '        throw std::runtime_error("native PICA texture upload size is invalid");\n'
+        '    CreateNativePicaTextureStorage(texture, width, height, mipLevels, format, storageView);\n'
+        '    size_t offset = 0U;\n'
+        '    for (uint32_t level = 0U; level < mipLevels; ++level) {\n'
+        '        const uint32_t mipWidth = std::max(1U, width >> level);\n'
+        '        const uint32_t mipHeight = std::max(1U, height >> level);\n'
+        '        const size_t bytes = retunedCompressedEtc\n'
+        '            ? static_cast<size_t>((mipWidth + 3U) / 4U) * ((mipHeight + 3U) / 4U) * 8U\n'
+        '            : static_cast<size_t>(mipWidth) * mipHeight * 4U;\n',
+        'ETC1 compressed CreateNativePicaTextureImage')
+
+    _edit_runtime(
+        textures,
+        '    if (rowCount == 0U || rowOffset > height || rowCount > height - rowOffset ||\n'
+        '        static_cast<uint64_t>(width) * rowCount * 4U != pixels.size())\n',
+        '    const bool retunedCompressedEtc = format == VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK;\n'
+        '    const uint64_t expectedBytes = retunedCompressedEtc\n'
+        '        ? static_cast<uint64_t>((width + 3U) / 4U) * ((rowCount + 3U) / 4U) * 8U\n'
+        '        : static_cast<uint64_t>(width) * rowCount * 4U;\n'
+        '    if (rowCount == 0U || rowOffset > height || rowCount > height - rowOffset ||\n'
+        '        expectedBytes != pixels.size())\n',
+        'ETC1 compressed UploadNativePicaTextureRows')
+
+    _edit_runtime(
+        textures,
+        '            Oot3d::GrassTextureSourceCache::Instance().ObserveDecoded(\n'
+        '                baseLevelContentHash.value_or(key.ContentHash),\n'
+        '                key.Width, key.Height,\n'
+        '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n',
+        '#if defined(__ANDROID__)\n'
+        '            if (!(texture.NativeFormat == 12U && mRetunedEtc1Compressed))\n        '#endif\n'
+        '            Oot3d::GrassTextureSourceCache::Instance().ObserveDecoded(\n'
+        '                baseLevelContentHash.value_or(key.ContentHash),\n'
+        '                key.Width, key.Height,\n'
+        '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n',
+        'Android compressed ETC1 no RGBA grass cache')
 
     draw = runtime / 'backends/gfx_vulkan_pica_draw.cpp'
     _edit_runtime(
