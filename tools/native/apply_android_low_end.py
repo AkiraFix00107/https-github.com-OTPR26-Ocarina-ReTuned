@@ -537,30 +537,31 @@ def _apply_low_end_shader_fallback(root):
         '            }\n'
         '        } else if (selectedProgram == &shaderIt->second) {\n',
         '        if (selectedPipeline == nullptr) {\n'
-        '#if defined(__ANDROID__)\n'
-        '            if (mNativePicaPreparationMode != NativePicaPreparationMode::Uber) {\n'
-        '#endif\n'
-        '            if (selectedPipeline == nullptr) {\n'
-        '                const auto completionStart = std::chrono::steady_clock::now();\n'
-        '                AdoptNativePicaProgram(shaderIt->second, true);\n'
-        '                selectedPipeline = &GetOrCreateNativePicaPipeline(\n'
-        '                    effectiveDraw, shaderIt->second, shaderVariant.Reactive,\n'
-        '                    shaderVariant.Domain, shaderVariant.RequestedFeatures,\n'
-        '                    shaderVariant.AppliedFeatures);\n'
-        '                if (mPreparationQueue) {\n'
-        '                    ++mNativePicaPreparationCounters.CompletedDraws;\n'
-        '                    const double milliseconds = std::chrono::duration<double, std::milli>(\n'
-        '                        std::chrono::steady_clock::now() - completionStart).count();\n'
-        '                    mNativePicaPreparationCounters.CompleteMilliseconds += milliseconds;\n'
-        '                    mNativePicaPreparationCounters.MaximumCompleteMilliseconds =\n'
-        '                        std::max(mNativePicaPreparationCounters.MaximumCompleteMilliseconds, milliseconds);\n'
-        '                }\n'
+        '            const auto completionStart = std::chrono::steady_clock::now();\n'
+        '            AdoptNativePicaProgram(shaderIt->second, true);\n'
+        '            selectedPipeline = &GetOrCreateNativePicaPipeline(\n'
+        '                effectiveDraw, shaderIt->second, shaderVariant.Reactive,\n'
+        '                shaderVariant.Domain, shaderVariant.RequestedFeatures,\n'
+        '                shaderVariant.AppliedFeatures);\n'
+        '            if (mPreparationQueue) {\n'
+        '                ++mNativePicaPreparationCounters.CompletedDraws;\n'
+        '                const double milliseconds = std::chrono::duration<double, std::milli>(\n'
+        '                    std::chrono::steady_clock::now() - completionStart).count();\n'
+        '                mNativePicaPreparationCounters.CompleteMilliseconds += milliseconds;\n'
+        '                mNativePicaPreparationCounters.MaximumCompleteMilliseconds =\n'
+        '                    std::max(mNativePicaPreparationCounters.MaximumCompleteMilliseconds, milliseconds);\n'
         '            }\n'
-        '#if defined(__ANDROID__)\n'
-        '            }\n'
-        '#endif\n'
         '        } else if (selectedProgram == &shaderIt->second) {\n',
-        'nonblocking specialized fallback')
+        'specialized fallback when the uber pipeline is unavailable')
+    _edit_runtime(
+        draw,
+        '        mDiagnostics.RecordNriPicaShaderContract(\n'
+        '            selectedProgram->NriDescriptorContract,\n',
+        '        if (selectedPipeline == nullptr || selectedProgram == nullptr || selectedDraw == nullptr)\n'
+        '            throw std::runtime_error("native PICA draw pipeline selection failed");\n'
+        '        mDiagnostics.RecordNriPicaShaderContract(\n'
+        '            selectedProgram->NriDescriptorContract,\n',
+        'selected native PICA draw pipeline validation')
 
     _edit_runtime(
         draw,

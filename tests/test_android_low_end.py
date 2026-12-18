@@ -16,7 +16,7 @@ screen_probe_spec.loader.exec_module(screen_probe)
 
 
 class AndroidLowEndShaderTests(unittest.TestCase):
-    def test_android_uses_uber_and_never_completes_specialized_shaders_inline(self):
+    def test_android_uses_uber_and_completes_missing_specialized_pipeline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             runtime = root / 'runtime/three_ds_recomp/src/fast'
@@ -145,7 +145,9 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 '                    binding.Stride,\n'
                 '                });\n'
                 '            }\n'
-                '        }\n')
+                '        }\n'
+                '        mDiagnostics.RecordNriPicaShaderContract(\n'
+                '            selectedProgram->NriDescriptorContract,\n')
             pipelines = runtime / 'backends/gfx_vulkan_pica_pipelines.cpp'
             pipelines.write_text(
                 '    const auto fragment = ResolveNativePicaShaderSpirv(draw.FragmentShaderSource,\n'
@@ -217,6 +219,17 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertNotIn('nriVertexBindings.reserve(', first_draw)
             self.assertNotIn('AdoptNativePicaProgram(shaderIt->second, false)', first_draw)
             self.assertNotIn('                    return true;\n', first_draw)
+            self.assertNotIn(
+                'if (mNativePicaPreparationMode != NativePicaPreparationMode::Uber)',
+                first_draw)
+            self.assertIn(
+                'if (selectedPipeline == nullptr) {\n'
+                '            const auto completionStart = std::chrono::steady_clock::now();\n'
+                '            AdoptNativePicaProgram(shaderIt->second, true);',
+                first_draw)
+            self.assertIn(
+                'if (selectedPipeline == nullptr || selectedProgram == nullptr || selectedDraw == nullptr)',
+                first_draw)
             self.assertIn('std::vector<uint32_t> VulkanFragmentSpirv;', first_header)
             self.assertIn(
                 '#if defined(__ANDROID__)\n'
