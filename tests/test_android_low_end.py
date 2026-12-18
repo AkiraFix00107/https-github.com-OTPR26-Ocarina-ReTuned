@@ -233,11 +233,11 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('static_cast<float>(display.Height)', first_display)
             self.assertIn('RetunedFrontend::ScreenProbeEnabled()', first_display)
             self.assertIn('TRIAEVUM_BUILTIN_FRAGMENT_ARTIFACT_MISS', first_shaders)
-            textures = (root / 'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_textures.cpp').read_text()
-            self.assertIn('VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK', textures)
-            self.assertIn('VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT', textures)
-            self.assertIn('texture.NativeFormat == 12U && mRetunedEtc1Compressed', textures)
-            self.assertIn('retunedCompressedEtc', textures)
+            texture_source = (root / 'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_textures.cpp').read_text()
+            self.assertIn('VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK', texture_source)
+            self.assertIn('VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT', texture_source)
+            self.assertIn('texture.NativeFormat == 12U && mRetunedEtc1Compressed', texture_source)
+            self.assertIn('retunedCompressedEtc', texture_source)
             self.assertIn('#include <sys/resource.h>', lifecycle.read_text())
             self.assertIn('::setpriority(PRIO_PROCESS, 0, -8)', lifecycle.read_text())
             overlay = Path(__file__).resolve().parents[1] / 'tools/native/android/TouchOverlay.java'
@@ -247,6 +247,17 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             self.assertIn('FPS', overlayText)
             self.assertIn('retunedDetail*0.18', composite.read_text())
             self.assertNotIn('\n#endif\n    imageStore(composite_output,pixel,color);', composite.read_text())
+            for patched_file in (header, shaders, lifecycle, draw, pipelines, display, textures, composite):
+                directives = []
+                patched_path = Path(patched_file)
+                for line_number, line in enumerate(patched_path.read_text().splitlines(), 1):
+                    directive = line.lstrip().split(maxsplit=1)[0] if line.lstrip().startswith('#') else ''
+                    if directive in ('#if', '#ifdef', '#ifndef'):
+                        directives.append(line_number)
+                    elif directive == '#endif':
+                        self.assertTrue(directives, f'unmatched #endif in {patched_path}:{line_number}')
+                        directives.pop()
+                self.assertFalse(directives, f'unclosed conditional in {patched_path}: {directives}')
             self.assertIn(
                 'TRIAEVUM_SPIRV_CACHE_CONFIG spirv_enabled=%d pass_enabled=%d path=%s',
                 first_shaders)

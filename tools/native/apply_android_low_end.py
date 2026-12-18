@@ -231,7 +231,8 @@ def _apply_low_end_shader_fallback(root):
         '                    nativeOffset += *encodedBytes;\n'
         '                }\n'
         '                baseDecodedBytes = pixels.size();\n'
-        '            } else\n        '#endif\n'
+        '            } else\n'
+        '#endif\n'
         '            for (uint32_t level = 0U; level < mipLevels; ++level) {\n',
         'Android ETC1 compressed mip packing')
 
@@ -286,11 +287,15 @@ def _apply_low_end_shader_fallback(root):
         '                key.Width, key.Height,\n'
         '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n',
         '#if defined(__ANDROID__)\n'
-        '            if (!(texture.NativeFormat == 12U && mRetunedEtc1Compressed))\n        '#endif\n'
+        '            if (!(texture.NativeFormat == 12U && mRetunedEtc1Compressed)) {\n'
+        '#endif\n'
         '            Oot3d::GrassTextureSourceCache::Instance().ObserveDecoded(\n'
         '                baseLevelContentHash.value_or(key.ContentHash),\n'
         '                key.Width, key.Height,\n'
-        '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n',
+        '                std::span<const uint8_t>(pixels).first(baseDecodedBytes));\n'
+        '#if defined(__ANDROID__)\n'
+        '            }\n'
+        '#endif\n',
         'Android compressed ETC1 no RGBA grass cache')
 
     composite = runtime / 'oot3d/scene_composite.cpp'
