@@ -25,8 +25,8 @@ public final class GraphicsDriverRestartActivity extends Activity {
         if(!running) {
             startActivity(new Intent(this,TriAevumActivity.class).putExtra("graphics-driver-return",true));finish();
         } else if(SystemClock.uptimeMillis()<deadline)handler.postDelayed(this::check,100);
-        else new AlertDialog.Builder(this).setMessage("The previous game session has not closed. Close the app before reopening it to apply the driver.")
-            .setPositiveButton("OK",(dialog,which)->finish()).show();
+        else new AlertDialog.Builder(this).setMessage("La sesión de juego anterior no se ha cerrado. Cierra la aplicación antes de abrirla de nuevo para aplicar el controlador.")
+            .setPositiveButton("Aceptar",(dialog,which)->finish()).show();
     }
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);super.onDestroy();

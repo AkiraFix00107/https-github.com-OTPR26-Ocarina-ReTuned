@@ -6,10 +6,10 @@ namespace RetunedFrontend {
 inline void DrawDualGameSave(bool dual, bool playing) {
     if (!dual || !playing) return;
     ImGui::BeginDisabled(!GameSave.Available());
-    if (ImGui::Button("Save game")) GameSave.Request();
+    if (ImGui::Button("Guardar partida")) GameSave.Request();
     ImGui::EndDisabled();
     if (!GameSave.Available())
-        ImGui::TextWrapped("Return to gameplay to open the save dialogue.");
+        ImGui::TextWrapped("Vuelve al juego para abrir el diálogo de guardado.");
     ImGui::Spacing();
 }
 }

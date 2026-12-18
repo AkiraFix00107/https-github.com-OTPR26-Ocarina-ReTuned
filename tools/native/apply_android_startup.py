@@ -1,5 +1,6 @@
 """Add bounded startup milestones without changing rendering or memory policy."""
 from pathlib import Path
+import re
 import shutil
 
 
@@ -37,7 +38,24 @@ def apply(engine):
          'void NativeA32WindowSession::Setup() {\n  RetunedStartupStage(2);')
     mark(setup, '  manifest = Oot3dNativeGame::LoadNativeA32ProcessImageManifest(',
          '  RetunedStartupStage(3);\n  manifest = Oot3dNativeGame::LoadNativeA32ProcessImageManifest(')
-    mark(setup, '  {\n    const auto fontPath =', '  RetunedStartupStage(4);\n  {\n    const auto fontPath =')
+    setup_path = engine / setup
+    setup_text = setup_path.read_text()
+    font_path = re.compile(r'(?m)^(?P<indent>[ \t]*)const auto fontPath\s*=')
+    matches = list(font_path.finditer(setup_text))
+    if len(matches) != 1:
+        raise ValueError('Startup checkpoint context changed: ' + setup)
+    match = matches[0]
+    checkpoint = 'RetunedStartupStage(4);'
+    previous_line = setup_text[:match.start()].splitlines()[-1:]
+    if not previous_line or previous_line[0].strip() != checkpoint:
+        if checkpoint in setup_text:
+            raise ValueError('Startup checkpoint context changed: ' + setup)
+        indent = match.group('indent')
+        setup_text = (setup_text[:match.start()] + indent + checkpoint + '\n'
+                      + setup_text[match.start():])
+    if include not in setup_text:
+        setup_text = include + setup_text
+    setup_path.write_text(setup_text)
     mark(setup, '  auto &process = processStorage.emplace(',
          '  RetunedStartupStage(5);\n  auto &process = processStorage.emplace(')
     mount = ('  if (!Oot3dNativeGame::MountNativeA32ProcessImage(\n'

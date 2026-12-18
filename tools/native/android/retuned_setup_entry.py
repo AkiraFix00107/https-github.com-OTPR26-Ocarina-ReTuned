@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 
 
@@ -20,7 +21,8 @@ def register_randomizer(kit, internal, profile):
 
 
 def prepare(kit_path, native_directory, rom_path, internal_root, userdata_root,
-            cancel_path, preparation_identity, callback):
+            cancel_path, preparation_identity, callback, recovered_module_path='',
+            private_module_path=''):
     sys.dont_write_bytecode = True
     kit = Path(kit_path)
     os.environ['LIBCAPSTONE_PATH'] = native_directory
@@ -40,8 +42,22 @@ def prepare(kit_path, native_directory, rom_path, internal_root, userdata_root,
             linker=Path(native_directory) / 'libretuned_lld.so',
             runtime_library=Path(native_directory) / 'libc++_shared.so',
             progress=progress, cancel=FileCancellation(cancel_path),
-            profile_root=userdata_root, preparation_identity=preparation_identity)
+            profile_root=userdata_root, preparation_identity=preparation_identity,
+            recovered_module=recovered_module_path or None,
+            private_module=private_module_path or None)
         worker.prepare(rom_path or None, internal_root)
+        if recovered_module_path:
+            cleanup_failed = False
+            for partial in Path(internal_root).glob('.rom-setup-*'):
+                try:
+                    if partial.is_symlink():
+                        partial.unlink()
+                    elif partial.is_dir():
+                        shutil.rmtree(partial)
+                except OSError:
+                    cleanup_failed = True
+            if cleanup_failed:
+                callback.progress('complete', 'Setup is ready, but some temporary build files could not be removed.')
         register_randomizer(kit, Path(internal_root), Path(userdata_root))
         return True
     except SetupCancelled:
@@ -51,7 +67,8 @@ def prepare(kit_path, native_directory, rom_path, internal_root, userdata_root,
     return False
 
 
-def prepare_randomizer(kit_path, native_directory, root_path, job_path, callback):
+def prepare_randomizer(kit_path, native_directory, root_path, job_path, callback,
+                       private_module_path=''):
     sys.dont_write_bytecode = True
     kit = Path(kit_path)
     root, job = Path(root_path), Path(job_path)
@@ -72,6 +89,7 @@ def prepare_randomizer(kit_path, native_directory, root_path, job_path, callback
         engine=kit / 'randomizer-engine', ips=patches / 'hud.ips', elf=patches / 'hud.elf', sdk=kit / 'sdk',
         compiler=native / 'libretuned_clang.so', linker=native / 'libretuned_lld.so',
         runtime_library=native / 'libc++_shared.so',
+        private_module=private_module_path or None,
         cancel=FileCancellation(job / 'cancel'),
         preparation_identity=kit.name,
         progress=lambda event: callback.progressDetailed(

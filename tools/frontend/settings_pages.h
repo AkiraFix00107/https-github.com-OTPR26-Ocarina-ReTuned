@@ -5,20 +5,20 @@ namespace RetunedFrontend {
 enum class SettingsPage { General, Controls, Touch, Graphics, Audio, Hud, QualityOfLife, About, SaveStates, Advanced, SaveFiles, Mods, Cheats, Randomizer };
 struct SettingsCategory { SettingsPage Page; const char* Label; const char* Description; };
 inline constexpr std::array SettingsCategories{
- SettingsCategory{SettingsPage::General,"General","Make Ocarina ReTuned comfortable on your screen."},
- SettingsCategory{SettingsPage::Controls,"Controls","Map your controller and game controls."},
- SettingsCategory{SettingsPage::Touch,"Touch","Adjust touch controls and item icons."},
- SettingsCategory{SettingsPage::Graphics,"Graphics","Frame rate, camera, resolution and custom textures."},
- SettingsCategory{SettingsPage::Audio,"Audio","Sound and volume."},
- SettingsCategory{SettingsPage::Hud,"HUD","Adjust the HUD while keeping your chosen layout."},
- SettingsCategory{SettingsPage::QualityOfLife,"Quality of life","Small changes for a more comfortable adventure."},
- SettingsCategory{SettingsPage::Cheats,"Cheats","Optional resource cheats and inventory amounts."},
- SettingsCategory{SettingsPage::Mods,"Models","Player appearance and imported models."},
- SettingsCategory{SettingsPage::Randomizer,"Randomizer","Set up a new randomized adventure and view your current seed."},
- SettingsCategory{SettingsPage::About,"About","About Ocarina ReTuned and its contributors."},
- SettingsCategory{SettingsPage::SaveStates,"Save states","Manage save states."},
- SettingsCategory{SettingsPage::Advanced,"Advanced","Additional rendering options."},
- SettingsCategory{SettingsPage::SaveFiles,"Saves","Import, export, and choose a save folder."}
+ SettingsCategory{SettingsPage::General,"General","Personaliza Ocarina ReTuned para tu pantalla."},
+ SettingsCategory{SettingsPage::Controls,"Controles","Configura el mando y los controles del juego."},
+ SettingsCategory{SettingsPage::Touch,"Pantalla táctil","Ajusta los controles táctiles y los iconos de objetos."},
+ SettingsCategory{SettingsPage::Graphics,"Gráficos","Rendimiento, cámara, resolución y texturas personalizadas."},
+ SettingsCategory{SettingsPage::Audio,"Sonido","Audio y volumen."},
+ SettingsCategory{SettingsPage::Hud,"HUD","Ajusta el HUD y conserva la distribución elegida."},
+ SettingsCategory{SettingsPage::QualityOfLife,"Comodidad","Pequeños ajustes para una aventura más cómoda."},
+ SettingsCategory{SettingsPage::Cheats,"Trucos","Trucos opcionales para recursos e inventario."},
+ SettingsCategory{SettingsPage::Mods,"Modelos","Aspecto del personaje y modelos importados."},
+ SettingsCategory{SettingsPage::Randomizer,"Aleatorizador","Configura una aventura aleatoria y consulta la semilla actual."},
+ SettingsCategory{SettingsPage::About,"Acerca de","Información sobre Ocarina ReTuned y sus colaboradores."},
+ SettingsCategory{SettingsPage::SaveStates,"Estados de guardado","Administra los estados de guardado."},
+ SettingsCategory{SettingsPage::Advanced,"Avanzado","Opciones adicionales de renderizado."},
+ SettingsCategory{SettingsPage::SaveFiles,"Partidas","Importa, exporta y elige una carpeta para las partidas."}
 };
 inline constexpr bool CategoryVisible(SettingsPage page,bool mobile,bool touch,bool randomizer=false) {
  if(page==SettingsPage::Randomizer)return randomizer;

@@ -17,7 +17,7 @@ public final class GraphicsDriverProbeService extends Service {
         running = true;
         ResultReceiver receiver = intent.getParcelableExtra("receiver");
         Handler handler = new Handler(Looper.getMainLooper());
-        handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 18000);
+        handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 28000);
         new Thread(() -> {
             Bundle result = new Bundle();
             try {
@@ -26,7 +26,7 @@ public final class GraphicsDriverProbeService extends Service {
                 result.putLongArray("device", values);
             } catch (Exception | LinkageError error) {
                 android.util.Log.e("ReTunedDriver", "Driver compatibility check failed", error);
-                result.putString("error", "This driver could not initialize a usable Vulkan 1.2 graphics device. Your previous selection is unchanged.");
+                result.putString("error", "This driver could not initialize a usable Vulkan 1.1 graphics device. Your previous selection is unchanged.");
             }
             if (receiver != null) receiver.send(0, result);
 

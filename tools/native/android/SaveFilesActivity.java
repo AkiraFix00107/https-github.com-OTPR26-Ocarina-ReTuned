@@ -23,24 +23,24 @@ public final class SaveFilesActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setFitsSystemWindows(true);scroll.setBackgroundColor(Color.rgb(8,14,20));
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(28),dp(24),dp(28),dp(24));scroll.addView(panel);
-        text(panel,"Ocarina ReTuned — Save files",22);
-        text(panel,"Import Citra/Azahar in-game saves, or export a ZIP. Save states are separate.",17);
-        text(panel,"For Syncthing, choose a folder such as Documents/ReTuned Saves. Changes load when you reopen the app; new in-game saves copy back automatically. Play on one synced device at a time.",17);
+        text(panel,"Ocarina ReTuned — Partidas",22);
+        text(panel,"Importa partidas de Citra/Azahar o exporta un ZIP. Los estados de guardado son independientes.",17);
+        text(panel,"Para Syncthing, elige una carpeta como Documents/ReTuned Saves. Los cambios se cargarán al volver a abrir la aplicación; las nuevas partidas se copiarán automáticamente. Juega en un solo dispositivo sincronizado a la vez.",17);
         message=text(panel,"",16);
-        button(panel,"Import saves",()->picker(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),IMPORT));
-        button(panel,"Export saves",()->picker(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Ocarina-ReTuned-Saves.zip"),EXPORT));
-        button(panel,"Choose custom save folder",()->picker(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(Intent.EXTRA_LOCAL_ONLY,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),FOLDER));
-        button(panel,"Use folder saves",()->resolve(false));customButtons.add(buttons.get(buttons.size()-1));
-        button(panel,"Keep app saves",()->resolve(true));customButtons.add(buttons.get(buttons.size()-1));
+        button(panel,"Importar partidas",()->picker(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),IMPORT));
+        button(panel,"Exportar partidas",()->picker(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Ocarina-ReTuned-Saves.zip"),EXPORT));
+        button(panel,"Elegir carpeta personalizada",()->picker(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(Intent.EXTRA_LOCAL_ONLY,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),FOLDER));
+        button(panel,"Usar partidas de la carpeta",()->resolve(false));customButtons.add(buttons.get(buttons.size()-1));
+        button(panel,"Conservar partidas de la aplicación",()->resolve(true));customButtons.add(buttons.get(buttons.size()-1));
         button(panel,"Use app save folder",()->{
-            if(SaveFiles.folder(this)==null){SaveFiles.status("Using the app save folder.");return;}
-            new AlertDialog.Builder(this).setTitle("Stop using the custom folder?").setMessage("Current app saves remain available. Files in the selected folder will not be deleted.").setNegativeButton("Cancel",null).setPositiveButton("Use app folder",(d,w)->work("Disconnecting custom folder...",()->{if(!SaveFiles.prefs(this).edit().remove("tree").remove("baseline").commit())throw new IOException("Could not save folder setting");SaveFiles.status("Using the app save folder. Custom folder files were kept.");})).show();
+            if(SaveFiles.folder(this)==null){SaveFiles.status("Se usa la carpeta de partidas de la aplicación.");return;}
+            new AlertDialog.Builder(this).setTitle("¿Dejar de usar la carpeta personalizada?").setMessage("Las partidas actuales de la aplicación seguirán disponibles. No se eliminarán los archivos de la carpeta seleccionada.").setNegativeButton("Cancelar",null).setPositiveButton("Usar carpeta de la aplicación",(d,w)->work("Desconectando carpeta personalizada…",()->{if(!SaveFiles.prefs(this).edit().remove("tree").remove("baseline").commit())throw new IOException("No se pudo guardar el ajuste de carpeta");SaveFiles.status("Se usa la carpeta de partidas de la aplicación. Se conservaron los archivos de la carpeta personalizada.");})).show();
         });
         customButtons.add(buttons.get(buttons.size()-1));
-        button(panel,"Startup diagnostics",()->startActivity(new Intent(this,StartupDiagnosticsActivity.class)));
-        button(panel,getIntent().getBooleanExtra("return-to-caller",false)?"Done":"Continue to startup",this::prepareAndLaunch);
+        button(panel,"Diagnóstico de inicio",()->startActivity(new Intent(this,StartupDiagnosticsActivity.class)));
+        button(panel,getIntent().getBooleanExtra("return-to-caller",false)?"Listo":"Continuar al inicio",this::prepareAndLaunch);
         setContentView(scroll);
-        SaveFiles.status(SaveFiles.folder(this)==null?"Using the app save folder.":"A custom save folder is selected. Folder access uses Android's document permission.");
+        SaveFiles.status(SaveFiles.folder(this)==null?"Se usa la carpeta de partidas de la aplicación.":"Hay una carpeta personalizada seleccionada. El acceso usa el permiso de documentos de Android.");
         if(state==null&&getIntent().getBooleanExtra("launch-game",false))prepareAndLaunch();
         else if(state==null){String action=getIntent().getStringExtra("action");int index="import".equals(action)?0:"export".equals(action)?1:"folder".equals(action)?2:-1;if(index>=0)handler.post(()->buttons.get(index).performClick());}
     }
@@ -50,40 +50,40 @@ public final class SaveFilesActivity extends Activity {
         b.setMinHeight(dp(52));b.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);parent.addView(b,p);buttons.add(b);}
     private void busy(boolean value){busy=value;for(Button b:buttons)b.setEnabled(!value);}
     private interface Task {void run()throws Exception;}
-    private void work(String status,Task task){final long token=++generation;busy(true);SaveFiles.status(status);SaveFiles.WORK.execute(()->{try{task.run();}catch(Exception e){SaveFiles.status("Save operation failed: "+SaveFiles.message(e)+" Existing saves were preserved unless an import already completed.");}finally{runOnUiThread(()->{if(generation==token)busy(false);});}});}
-    private void picker(Intent intent,int request){try{startActivityForResult(intent,request);}catch(Exception e){SaveFiles.status("Could not open the file picker: "+SaveFiles.message(e));}}
-    private void prepareAndLaunch(){work("Checking save folder...",()->{SaveFiles.prepare(this);runOnUiThread(()->{if(!getIntent().getBooleanExtra("return-to-caller",false))startActivity(new Intent().setClassName(getPackageName(),"org.triaevum.android.RetunedGameActivity"));finish();});});}
-    private void resolve(boolean app){Uri tree=SaveFiles.folder(this);if(tree==null){SaveFiles.status("Choose a custom save folder first.");return;}
-        new AlertDialog.Builder(this).setTitle(app?"Keep app saves?":"Use folder saves?")
-            .setMessage(app?"Matching save files in the selected folder will be replaced with the app's copies.":"Matching app save files will be replaced with the selected folder's copies. A local recovery copy is kept.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->work("Updating save copies...",()->SaveFiles.useFolder(this,tree,app))).show();
+    private void work(String status,Task task){final long token=++generation;busy(true);SaveFiles.status(status);SaveFiles.WORK.execute(()->{try{task.run();}catch(Exception e){SaveFiles.status("Falló la operación de partidas: "+SaveFiles.message(e)+" Se conservaron las partidas existentes, salvo que la importación ya hubiera terminado.");}finally{runOnUiThread(()->{if(generation==token)busy(false);});}});}
+    private void picker(Intent intent,int request){try{startActivityForResult(intent,request);}catch(Exception e){SaveFiles.status("No se pudo abrir el selector de archivos: "+SaveFiles.message(e));}}
+    private void prepareAndLaunch(){work("Comprobando la carpeta de partidas…",()->{SaveFiles.prepare(this);runOnUiThread(()->{if(!getIntent().getBooleanExtra("return-to-caller",false))startActivity(new Intent().setClassName(getPackageName(),"org.triaevum.android.RetunedGameActivity"));finish();});});}
+    private void resolve(boolean app){Uri tree=SaveFiles.folder(this);if(tree==null){SaveFiles.status("Elige primero una carpeta personalizada para las partidas.");return;}
+        new AlertDialog.Builder(this).setTitle(app?"¿Conservar las partidas de la aplicación?":"¿Usar las partidas de la carpeta?")
+            .setMessage(app?"Se reemplazarán las partidas coincidentes de la carpeta seleccionada por las de la aplicación.":"Se reemplazarán las partidas coincidentes de la aplicación por las de la carpeta seleccionada. Se conservará una copia local de recuperación.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->work("Actualizando copias de las partidas…",()->SaveFiles.useFolder(this,tree,app))).show();
     }
     private String name(Uri uri)throws IOException {
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return c.getString(0);}throw new IOException("Cannot read selected filename");
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null){SaveFiles.status("Selection cancelled. Saves are unchanged.");return;}
+        super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null){SaveFiles.status("Se canceló la selección. Las partidas no han cambiado.");return;}
         if(request==IMPORT){
             List<Uri> uris=new ArrayList<>();if(data.getClipData()!=null){for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());}else if(data.getData()!=null)uris.add(data.getData());
-            work("Reading selected saves...",()->{
-                if(uris.isEmpty()||uris.size()>7)throw new IOException("Select up to seven save files, or one ZIP");Map<String,byte[]> files=new TreeMap<>();
+            work("Leyendo las partidas seleccionadas…",()->{
+                if(uris.isEmpty()||uris.size()>7)throw new IOException("Selecciona hasta siete archivos de partida o un ZIP");Map<String,byte[]> files=new TreeMap<>();
                 for(Uri uri:uris){String name=name(uri);try(InputStream in=getContentResolver().openInputStream(uri)){
-                    if(name.toLowerCase(Locale.ROOT).endsWith(".zip")){if(uris.size()!=1)throw new IOException("Select one ZIP without other files");files.putAll(SaveFilesCore.readZip(in));}
+                    if(name.toLowerCase(Locale.ROOT).endsWith(".zip")){if(uris.size()!=1)throw new IOException("Selecciona un único ZIP, sin otros archivos");files.putAll(SaveFilesCore.readZip(in));}
                     else SaveFilesCore.add(files,name,SaveFilesCore.read(in,Math.max(0,SaveFilesCore.size(name))));
                 }}
-                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Import "+files.size()+" save files?").setMessage("Matching app saves will be replaced. Other slots are kept, and the previous save folder is retained as a local recovery copy.")
-                    .setNegativeButton("Cancel",(d,w)->SaveFiles.status("Import cancelled. Saves are unchanged."))
-                    .setPositiveButton("Import",(d,w)->work("Importing saves...",()->{SaveFilesCore.install(SaveFiles.root(this),files);SaveFiles.status("Saves imported. Continue to startup to load them.");SaveFiles.committed(this);})).show());
+                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("¿Importar "+files.size()+" archivos de partida?").setMessage("Se reemplazarán las partidas coincidentes de la aplicación. Se conservarán los demás espacios y la carpeta de partidas anterior como copia local de recuperación.")
+                    .setNegativeButton("Cancelar",(d,w)->SaveFiles.status("Se canceló la importación. Las partidas no han cambiado."))
+                    .setPositiveButton("Importar",(d,w)->work("Importando partidas…",()->{SaveFilesCore.install(SaveFiles.root(this),files);SaveFiles.status("Partidas importadas. Vuelve al inicio para cargarlas.");SaveFiles.committed(this);})).show());
             });
-        }else if(request==EXPORT&&data.getData()!=null){Uri uri=data.getData();work("Exporting saves...",()->{Map<String,byte[]> files=SaveFilesCore.local(SaveFiles.root(this));if(files.isEmpty())throw new IOException("No in-game saves to export yet");try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Cannot write selected ZIP");SaveFilesCore.writeZip(files,out);}SaveFiles.status("Save ZIP exported. It contains ordinary in-game save files.");});
+        }else if(request==EXPORT&&data.getData()!=null){Uri uri=data.getData();work("Exportando partidas…",()->{Map<String,byte[]> files=SaveFilesCore.local(SaveFiles.root(this));if(files.isEmpty())throw new IOException("Aún no hay partidas del juego para exportar");try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("No se pudo escribir el ZIP seleccionado");SaveFilesCore.writeZip(files,out);}SaveFiles.status("ZIP de partidas exportado. Contiene archivos normales de guardado del juego.");});
         }else if(request==FOLDER&&data.getData()!=null){Uri tree=data.getData();
-            try{int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);if(flags!=(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION))throw new IOException("Choose a writable local folder");getContentResolver().takePersistableUriPermission(tree,flags);}catch(Exception e){SaveFiles.status("Could not retain folder permission: "+SaveFiles.message(e));return;}
-            work("Checking the selected folder...",()->{SaveDocumentStore store=new SaveDocumentStore(this,tree);store.probe();Map<String,byte[]> remote=store.read(),local=SaveFilesCore.local(SaveFiles.root(this));
+            try{int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);if(flags!=(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION))throw new IOException("Elige una carpeta local con permiso de escritura");getContentResolver().takePersistableUriPermission(tree,flags);}catch(Exception e){SaveFiles.status("No se pudo conservar el permiso de carpeta: "+SaveFiles.message(e));return;}
+            work("Comprobando la carpeta seleccionada…",()->{SaveDocumentStore store=new SaveDocumentStore(this,tree);store.probe();Map<String,byte[]> remote=store.read(),local=SaveFilesCore.local(SaveFiles.root(this));
                 if(remote.isEmpty()||SaveFilesCore.digest(remote).equals(SaveFilesCore.digest(local))){SaveFiles.useFolder(this,tree,true);return;}
-                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("This folder already has saves").setMessage("Choose which copies to keep for matching save files. Other slots are preserved.")
-                    .setNegativeButton("Cancel",(d,w)->SaveFiles.status("Folder selection cancelled. Previous selection is unchanged."))
-                    .setNeutralButton("Keep app saves",(d,w)->work("Selecting save folder...",()->SaveFiles.useFolder(this,tree,true)))
-                    .setPositiveButton("Use folder saves",(d,w)->work("Selecting save folder...",()->SaveFiles.useFolder(this,tree,false))).show());
+                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Esta carpeta ya contiene partidas").setMessage("Elige qué copia conservar para las partidas coincidentes. Se mantendrán los demás espacios.")
+                    .setNegativeButton("Cancelar",(d,w)->SaveFiles.status("Se canceló la selección de carpeta. La selección anterior no ha cambiado."))
+                    .setNeutralButton("Conservar partidas de la aplicación",(d,w)->work("Seleccionando carpeta de partidas…",()->SaveFiles.useFolder(this,tree,true)))
+                    .setPositiveButton("Usar partidas de la carpeta",(d,w)->work("Seleccionando carpeta de partidas…",()->SaveFiles.useFolder(this,tree,false))).show());
             });
         }
     }

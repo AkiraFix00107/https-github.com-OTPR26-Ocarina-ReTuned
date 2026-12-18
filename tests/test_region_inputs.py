@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/native'))
@@ -60,6 +61,22 @@ class RegionalInputTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), original)
             self.assertEqual(source.read_bytes(), payload)
             self.assertEqual(regions.RomFs(output).read('a'), b'ROM!')
+
+    def test_european_code_validation_and_copy_are_streamed(self):
+        source_data = b'canonical executable'
+        original_romfs = fixtures.NativeRomFsTests().fixture()
+        inputs, work = self.root / 'inputs', self.root / 'work'
+        inputs.mkdir()
+        work.mkdir()
+        (inputs / 'code.bin').write_bytes(source_data)
+        (inputs / 'romfs.bin').write_bytes(original_romfs)
+        with patch.object(regions, 'CANONICAL_CODE',
+                          regions.hashlib.sha256(source_data).hexdigest()):
+            regions.normalize(inputs, work, 'EUR', copy_adapter=None,
+                              usa_resources=None, recipe=None)
+        self.assertEqual((work / 'canonical-code.bin').read_bytes(), source_data)
+        self.assertEqual((inputs / 'code.bin').read_bytes(), source_data)
+        self.assertEqual(regions.RomFs(work / 'romfs.bin').read('a'), b'ROM!')
 
     def test_bad_resources_do_not_replace_an_existing_game(self):
         source = self.root / 'bad'

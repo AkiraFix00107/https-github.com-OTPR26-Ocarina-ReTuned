@@ -13,7 +13,9 @@ final class RandomizerSession {
     private static String[] arguments;
     private static boolean resolved;
     private static boolean queued;
-    private static File root(Activity activity) { return new File(activity.getFilesDir(), "randomizer"); }
+    private static File root(Activity activity) {
+        return new File(PreparedGameStorage.rootOrThrow(activity), "randomizer");
+    }
     private static AtomicFile pending(Activity activity) { return new AtomicFile(new File(root(activity), "next-launch.json")); }
 
     static synchronized boolean queue(Activity activity,String encoded,int slot,boolean newGame) {

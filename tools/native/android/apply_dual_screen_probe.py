@@ -45,7 +45,7 @@ def apply(root):
  graphics=root/'runtime/three_ds_recomp/src/fast/oot3d/graphics_settings_window.cpp'
  text=graphics.read_text()
  start=text.find('        if(RetunedFrontend::AndroidDualProbeRequested()) {\n            ImGui::SeparatorText("Display");')
- if start>=0 and 'Bottom equipment panel' not in text:
+ if start>=0 and 'Panel inferior de equipo' not in text and 'Bottom equipment panel' not in text:
   end=text.index('        ImGui::SeparatorText("Menu");',start)
   graphics.write_text(text[:start]+text[end:])
 
@@ -73,6 +73,23 @@ def apply(root):
  hdr=root/'runtime/three_ds_recomp/include/fast/backends/gfx_vulkan.h'
  edit(hdr,'#include <vulkan/vulkan.h>','#include <vulkan/vulkan.h>\n#ifdef __ANDROID__\n#include "fast/oot3d/android_secondary_swapchain.h"\n#endif')
  edit(hdr,'    VkInstance mInstance = VK_NULL_HANDLE;','    VkInstance mInstance = VK_NULL_HANDLE;\n#ifdef __ANDROID__\n    RetunedFrontend::AndroidSecondarySwapchain mAndroidLower;\n#endif')
+ edit(hdr,'                                  uint64_t signalValue = 0U);','                                  uint64_t signalValue = 0U,\n                                  VkSemaphore signalAdditional = VK_NULL_HANDLE);')
+ device=root/'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_device.cpp'
+ edit(device,'    VkSemaphore signal, uint64_t signalValue) {','    VkSemaphore signal, uint64_t signalValue,\n    VkSemaphore signalAdditional) {')
+ edit(device,'    std::array<VkSemaphore, 2> waits{};','    std::array<VkSemaphore, 2> waits{};\n    std::array<VkSemaphore, 2> signals{};\n    std::array<uint64_t, 2> signalValues{};')
+ edit(device,'''    timeline.signalSemaphoreValueCount = signal != VK_NULL_HANDLE ? 1U : 0U;
+    timeline.pSignalSemaphoreValues = &signalValue;''','''    uint32_t signalCount = 0U;
+    if (signal != VK_NULL_HANDLE) {
+        signals[signalCount] = signal;
+        signalValues[signalCount++] = signalValue;
+    }
+    if (signalAdditional != VK_NULL_HANDLE) {
+        signals[signalCount] = signalAdditional;
+        signalValues[signalCount++] = 0U;
+    }
+    timeline.signalSemaphoreValueCount = signalCount;
+    timeline.pSignalSemaphoreValues = signalValues.data();''')
+ edit(device,'    submit.signalSemaphoreCount = timeline.signalSemaphoreValueCount;\n    submit.pSignalSemaphores = &signal;','    submit.signalSemaphoreCount = signalCount;\n    submit.pSignalSemaphores = signals.data();')
  display=root/'runtime/three_ds_recomp/src/fast/backends/gfx_vulkan_pica_display.cpp'
  edit(display,'        const bool copyBoundary = copyOutput != nullptr;', '''        const bool copyBoundary = copyOutput != nullptr;
 #ifdef __ANDROID__
@@ -100,6 +117,58 @@ def apply(root):
             !androidLower &&
 #endif''')
  frame=display.with_name('gfx_vulkan_frame.cpp')
+ edit(frame,'#include "fast/renderer3ds/pica_surface_emission.h"','#include "fast/renderer3ds/pica_surface_emission.h"\n#include <chrono>\n#include <cstdio>\n\nnamespace {\nstruct RetunedPerfTiming {\n    using Clock = std::chrono::steady_clock;\n    Clock::time_point FrameStart{};\n    Clock::time_point LastReport{};\n    double SubmitMs = 0.0;\n    double PresentMs = 0.0;\n};\nthread_local RetunedPerfTiming RetunedPerf;\n}')
+ edit(frame,'void GfxRenderingAPIVulkan::StartFrame() {\n    Renderer3ds::SlowStepScope slowStep("start_frame");','''void GfxRenderingAPIVulkan::StartFrame() {
+    Renderer3ds::SlowStepScope slowStep("start_frame");
+#ifdef __ANDROID__
+    RetunedPerf.FrameStart = RetunedPerfTiming::Clock::now();
+    RetunedPerf.SubmitMs = 0.0;
+    RetunedPerf.PresentMs = 0.0;
+#endif''')
+ edit(frame,'    markStart(0);\n    WaitForFramePresent(mCurrentFrame);\n    markStart(1);','''    markStart(0);
+#ifdef __ANDROID__
+    const auto retunedPresentWaitStart = RetunedPerfTiming::Clock::now();
+#endif
+    WaitForFramePresent(mCurrentFrame);
+#ifdef __ANDROID__
+    RetunedPerf.PresentMs = std::chrono::duration<double, std::milli>(
+        RetunedPerfTiming::Clock::now() - retunedPresentWaitStart).count();
+#endif
+    markStart(1);''')
+ edit(frame,'''    SubmitFrameCommandBuffer(mCommandBuffers[mCurrentFrame],
+                             mInFlightFences[mCurrentFrame],
+                             mRenderFinishedSemaphores[mCurrentImage]);''','''#ifdef __ANDROID__
+    const VkSemaphore androidLowerSignal = mAndroidLower.SignalSemaphore();
+#else
+    const VkSemaphore androidLowerSignal = VK_NULL_HANDLE;
+#endif
+#ifdef __ANDROID__
+    const auto retunedSubmitStart = RetunedPerfTiming::Clock::now();
+#endif
+    SubmitFrameCommandBuffer(mCommandBuffers[mCurrentFrame],
+                             mInFlightFences[mCurrentFrame],
+                             mRenderFinishedSemaphores[mCurrentImage], 0U,
+                             androidLowerSignal);
+#ifdef __ANDROID__
+    RetunedPerf.SubmitMs = std::chrono::duration<double, std::milli>(
+        RetunedPerfTiming::Clock::now() - retunedSubmitStart).count();
+#endif''')
+ edit(frame,'    mDiagnostics.RecordNriSwapchainPresent(nriPresented);','''#ifdef __ANDROID__
+    const auto retunedPerfNow = RetunedPerfTiming::Clock::now();
+    if (RetunedPerf.LastReport == RetunedPerfTiming::Clock::time_point{}) {
+        RetunedPerf.LastReport = retunedPerfNow;
+    } else if (retunedPerfNow - RetunedPerf.LastReport >= std::chrono::seconds(1)) {
+        const double cpuMs = RetunedPerf.FrameStart == RetunedPerfTiming::Clock::time_point{}
+            ? 0.0
+            : std::chrono::duration<double, std::milli>(
+                  retunedPerfNow - RetunedPerf.FrameStart).count();
+        std::fprintf(stderr,
+                     "TRIAEVUM_PERF_TIMING cpu_ms=%.2f submit_ms=%.2f present_ms=%.2f\\n",
+                     cpuMs, RetunedPerf.SubmitMs, RetunedPerf.PresentMs);
+        RetunedPerf.LastReport = retunedPerfNow;
+    }
+#endif
+    mDiagnostics.RecordNriSwapchainPresent(nriPresented);''')
  edit(frame,'    mFrameActive = false;\n    mFrameSubmitted = true;','''#ifdef __ANDROID__
     if(RetunedFrontend::AndroidDualProbeRequested())mAndroidLower.Present(mGraphicsQueue);
 #endif

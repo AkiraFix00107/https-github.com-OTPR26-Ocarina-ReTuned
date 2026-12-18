@@ -22,7 +22,7 @@ class SettingsPanelStagingTests(unittest.TestCase):
             self.assertEqual(first.count('DrawPlatformDisplaySettings('), 1)
             self.assertTrue(first.endswith(tail))
             header = root / 'runtime/three_ds_recomp/include/fast/oot3d/retuned_platform_display_settings.h'
-            self.assertIn('Screen mode', header.read_text())
+            self.assertIn('Modo de pantalla', header.read_text())
             stamp = path.stat().st_mtime_ns, header.stat().st_mtime_ns
             refresh_panel_draw(root)
             self.assertEqual(path.read_text(), first)
@@ -62,7 +62,7 @@ class SettingsPanelStagingTests(unittest.TestCase):
                 self.assertEqual(contents.count('case SettingsPage::Mods:'), 1)
                 self.assertIn('RequestPlayerModels', contents)
                 self.assertIn('DrawAndroidMods', contents)
-                self.assertIn('desktop game preparation', contents)
+                self.assertIn('preparación en el ordenador', contents)
                 stamp = path.stat().st_mtime_ns
                 refresh_mods_page(root)
                 self.assertEqual(path.read_text(), contents)

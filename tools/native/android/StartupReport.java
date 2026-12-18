@@ -1,32 +1,17 @@
 package org.triaevum.android;
 
-/** Bounded diagnostics containing structural traces and recognized error fields. */
+/** Bounded diagnostics containing structural traces and native exception details. */
 final class StartupReport {
     static String nativeException(String message) {
-        if (message == null) return "Unclassified native exception; message omitted.";
-        message = message.substring(0, Math.min(message.length(), 2048));
-        java.util.regex.Matcher result = java.util.regex.Pattern.compile(
-            "\\b(vk[A-Z][A-Za-z0-9_]{1,80})(?:\\(count\\))? failed with VkResult (-?[0-9]{1,10})\\b").matcher(message);
-        if (result.find()) return result.group(1) + " failed with VkResult " + result.group(2);
-        if (message.contains("needs Vulkan 1.2") || message.contains("requires Vulkan 1.2"))
-            return "The renderer requires Vulkan 1.2 or newer; the candidate device does not meet this requirement.";
-        String[] recognized = {
-            "native PICA texture exceeds the per-frame upload arena",
-            "native PICA texture upload size is invalid",
-            "native PICA texture upload region is invalid",
-            "no Vulkan physical device is available",
-            "no Vulkan adapter supports graphics, presentation and swapchain",
-            "Vulkan renderer was paired with a non-Vulkan SDL backend",
-            "SDL Vulkan window creation failed",
-            "SDL_Vulkan_GetInstanceExtensions failed",
-            "SDL_Vulkan_CreateSurface failed",
-            "SDL_GetWindowWMInfo failed"
-        };
-        for (String reason : recognized) if (message.contains(reason)) return reason;
-        for (String operation : new String[]{"vkGetPhysicalDeviceFeatures2", "vkGetPhysicalDeviceProperties2"})
-            if (message.contains(operation) && message.contains("loader predates Vulkan 1.1"))
-                return operation + " is unavailable; the Vulkan loader predates Vulkan 1.1.";
-        return "Unclassified native exception; message omitted.";
+        if (message == null || message.isEmpty())
+            return "Unclassified native exception; message omitted.";
+        StringBuilder detail = new StringBuilder(Math.min(message.length(), 2048));
+        for (int i = 0; i < message.length() && i < 2048; i++) {
+            char character = message.charAt(i);
+            detail.append(Character.isISOControl(character) ? ' ' : character);
+        }
+        String result = detail.toString().trim();
+        return result.isEmpty() ? "Unclassified native exception; message omitted." : result;
     }
 
     private static String loaderFailure(String message) {

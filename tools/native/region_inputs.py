@@ -15,6 +15,14 @@ NORMALIZED_ROMFS = {
 }
 
 
+def file_digest(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(4 * 1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def input_plan(pins, region):
     if region not in NORMALIZED_ROMFS:
         raise ValueError('This ROM region does not yet have a native preparation adapter.')
@@ -73,10 +81,10 @@ def normalize(inputs, work, region, *, copy_adapter, usa_resources, recipe):
         usa_resources.normalize_romfs(inputs / 'romfs.bin', work / 'romfs.bin')
     elif region == 'EUR':
         source = inputs / 'code.bin'
-        if source.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != CANONICAL_CODE:
+        if source.is_symlink() or file_digest(source) != CANONICAL_CODE:
             raise ValueError('European executable does not match the native runtime.')
         with (work / 'canonical-code.bin').open('xb') as output, source.open('rb') as stream:
-            shutil.copyfileobj(stream, output)
+            shutil.copyfileobj(stream, output, 4 * 1024 * 1024)
         level3_view(inputs / 'romfs.bin', work / 'romfs.bin')
     else:
         raise ValueError('Unsupported native input region.')

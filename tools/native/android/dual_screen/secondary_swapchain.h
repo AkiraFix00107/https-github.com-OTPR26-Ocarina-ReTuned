@@ -23,7 +23,7 @@ inline void AndroidSetLowerSurface(JNIEnv* env,jobject surface) {
 class AndroidSecondarySwapchain {
  VkInstance Instance{};VkPhysicalDevice physicalDevice{};VkDevice Device{};ANativeWindow* Window{};unsigned Generation{};
  VkSurfaceKHR Surface{};VkSwapchainKHR Swapchain{};VkFence AcquireFence{};
- VkFormat Format{};VkSurfaceCapabilitiesKHR Capabilities{};int WindowWidth=0,WindowHeight=0;std::vector<VkImage> Images;std::vector<VkImageView> Views;
+ VkFormat Format{};VkSurfaceCapabilitiesKHR Capabilities{};int WindowWidth=0,WindowHeight=0;std::vector<VkImage> Images;std::vector<VkImageView> Views;std::vector<VkSemaphore> PresentSemaphores;
  std::vector<VkFramebuffer> Frames;std::vector<VkImage> Depth;std::vector<VkImageView> DepthViews;std::vector<VkDeviceMemory> DepthMemory;std::vector<bool> Initialized;
  bool Acquired=false;uint64_t Frame=0;
  static void Check(VkResult r,const char* what){if(r!=VK_SUCCESS)throw std::runtime_error(std::string("Lower display ")+what+": "+std::to_string(r));}
@@ -31,8 +31,10 @@ class AndroidSecondarySwapchain {
  VkExtent2D Extent{};uint32_t Index=0;
  VkImage Image()const{return Images.at(Index);} VkImageView View()const{return Views.at(Index);}
  VkFramebuffer Framebuffer()const{return Frames.at(Index);}
+ VkSemaphore SignalSemaphore()const{return Acquired?PresentSemaphores.at(Index):VK_NULL_HANDLE;}
  void Destroy() {
-  if(Device){vkDeviceWaitIdle(Device);for(auto f:Frames)vkDestroyFramebuffer(Device,f,nullptr);
+  if(Device){vkDeviceWaitIdle(Device);for(auto s:PresentSemaphores)if(s)vkDestroySemaphore(Device,s,nullptr);
+   for(auto f:Frames)vkDestroyFramebuffer(Device,f,nullptr);
    for(auto v:Views)vkDestroyImageView(Device,v,nullptr);
    for(auto v:DepthViews)vkDestroyImageView(Device,v,nullptr);
    for(auto i:Depth)vkDestroyImage(Device,i,nullptr);
@@ -42,7 +44,7 @@ class AndroidSecondarySwapchain {
   if(Surface)vkDestroySurfaceKHR(Instance,Surface,nullptr);
   if(Window)ANativeWindow_release(Window);
   Instance={};Device={};Window=nullptr;Surface={};Swapchain={};AcquireFence={};
-  Images.clear();Views.clear();Frames.clear();Depth.clear();DepthViews.clear();DepthMemory.clear();Initialized.clear();Acquired=false;
+  Images.clear();Views.clear();Frames.clear();PresentSemaphores.clear();Depth.clear();DepthViews.clear();DepthMemory.clear();Initialized.clear();Acquired=false;
  }
  bool Acquire(VkInstance instance,VkPhysicalDevice physical,VkDevice device,uint32_t family,
               VkFormat format,VkFormat depthFormat,VkRenderPass renderPass,VkCommandBuffer cmd,uint64_t frame) {
@@ -77,7 +79,9 @@ class AndroidSecondarySwapchain {
    ci.preTransform=(caps.supportedTransforms&VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)?VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR:caps.currentTransform;ci.compositeAlpha=(caps.supportedCompositeAlpha&VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)?VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR:VkCompositeAlphaFlagBitsKHR(caps.supportedCompositeAlpha&-caps.supportedCompositeAlpha);
    ci.presentMode=VK_PRESENT_MODE_FIFO_KHR;ci.clipped=VK_TRUE;Check(vkCreateSwapchainKHR(device,&ci,nullptr,&Swapchain),"swapchain creation");
    Check(vkGetSwapchainImagesKHR(device,Swapchain,&count,nullptr),"images");Images.resize(count);Check(vkGetSwapchainImagesKHR(device,Swapchain,&count,Images.data()),"images");
-   Views.resize(count);Frames.resize(count);Depth.resize(count);DepthViews.resize(count);DepthMemory.resize(count);Initialized.resize(count,false);
+   Views.resize(count);Frames.resize(count);PresentSemaphores.resize(count);Depth.resize(count);DepthViews.resize(count);DepthMemory.resize(count);Initialized.resize(count,false);
+   VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+   for(auto& present:PresentSemaphores)Check(vkCreateSemaphore(device,&semaphore,nullptr,&present),"present semaphore");
    if(!renderPass)throw std::runtime_error("Lower display requires the native color/depth render pass");
    for(unsigned i=0;i<count;++i){VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};vi.image=Images[i];vi.viewType=VK_IMAGE_VIEW_TYPE_2D;vi.format=format;vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};Check(vkCreateImageView(device,&vi,nullptr,&Views[i]),"image view");
     VkImageCreateInfo di{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};di.imageType=VK_IMAGE_TYPE_2D;di.format=depthFormat;di.extent={Extent.width,Extent.height,1};di.mipLevels=1;di.arrayLayers=1;di.samples=VK_SAMPLE_COUNT_1_BIT;di.tiling=VK_IMAGE_TILING_OPTIMAL;di.usage=VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
@@ -112,10 +116,7 @@ class AndroidSecondarySwapchain {
  }
  void Present(VkQueue queue){
   if(!Acquired){if(Device&&!AndroidLowerAvailable.load())Destroy();return;}
-  // Initial private hardware probe serializes completion. No CPU readback or
-  // screenshot copying is used; both displays share the same guest update.
-  Check(vkQueueWaitIdle(queue),"render completion");
-  VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};p.swapchainCount=1;p.pSwapchains=&Swapchain;p.pImageIndices=&Index;
+  VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};const auto wait=PresentSemaphores.at(Index);p.waitSemaphoreCount=1;p.pWaitSemaphores=&wait;p.swapchainCount=1;p.pSwapchains=&Swapchain;p.pImageIndices=&Index;
   auto r=vkQueuePresentKHR(queue,&p);Acquired=false;
   if(r==VK_ERROR_OUT_OF_DATE_KHR){Destroy();return;}
   if(r==VK_SUBOPTIMAL_KHR){

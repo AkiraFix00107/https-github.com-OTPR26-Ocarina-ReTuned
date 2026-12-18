@@ -41,7 +41,7 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
  ImGui::PushFont(ImGui::GetFont());
  ImGui::SetNextWindowPos(viewport->WorkPos);ImGui::SetNextWindowSize(viewport->WorkSize);
  constexpr auto flags=ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse;
- if(ImGui::Begin("Ocarina ReTuned / Startup",nullptr,flags)) {
+ if(ImGui::Begin("Ocarina ReTuned: Edicion Gama Baja / Startup",nullptr,flags)) {
   const float f=ImGui::GetFontSize(),w=ImGui::GetWindowWidth(),h=ImGui::GetWindowHeight();
   const float scale=startupScale;
 #if defined(__APPLE__) && TARGET_OS_IOS && !TARGET_OS_TV
@@ -66,10 +66,10 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
 #endif
   if(InterfaceDisplayFont)ImGui::PushFont(InterfaceDisplayFont);
   constexpr float maximumTitleScale=headingScale*StartupButtonSize/StartupBodySize;
-  const float titleScale=std::min(maximumTitleScale,(w-margin*2)/ImGui::CalcTextSize("Ocarina ReTuned").x);
+  const float titleScale=std::min(maximumTitleScale,(w-margin*2)/ImGui::CalcTextSize("Ocarina ReTuned: edición de bajo consumo").x);
   ImGui::SetWindowFontScale(titleScale);
-  ImGui::SetCursorPos({w-margin-ImGui::CalcTextSize("Ocarina ReTuned").x,inset+30.f*scale});
-  ImGui::TextUnformatted("Ocarina ReTuned");
+  ImGui::SetCursorPos({w-margin-ImGui::CalcTextSize("Ocarina ReTuned: edición de bajo consumo").x,inset+30.f*scale});
+  ImGui::TextUnformatted("Ocarina ReTuned: edición de bajo consumo");
   ImGui::SetWindowFontScale(1.f);
   if(InterfaceDisplayFont)ImGui::PopFont();
   const char* subtitle="Ocarina of Time 3D";
@@ -84,7 +84,7 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
   } else {
   if(InterfaceHeadingFont)ImGui::PushFont(InterfaceHeadingFont);
   const bool fitModeArrows=optionSize>32.f && GameFilesReady && RandomizerMenu.Available();
-  const float labelWidth=fitModeArrows?std::max(ImGui::CalcTextSize("Randomizer").x,ImGui::CalcTextSize("Start game").x):ImGui::CalcTextSize("Start game").x;
+  const float labelWidth=fitModeArrows?std::max(ImGui::CalcTextSize("Aleatorizador").x,ImGui::CalcTextSize("Iniciar juego").x):ImGui::CalcTextSize("Iniciar juego").x;
   const auto menu=StartupLayout(w,h,scale,f,MobileSettingsPlatform(),GameFilesReady,labelWidth,optionSize,fitModeArrows);
   ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(0,0,0,0));
   ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign,ImVec2(1.f,.5f));
@@ -96,7 +96,7 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
                       int(ImGui::IsKeyPressed(ImGuiKey_GamepadLStickUp));
    if(vertical) {
     const auto focused=ImGui::GetCurrentContext()->NavId;
-    const int row=focused==ImGui::GetID("About")?2:focused==ImGui::GetID("Settings")?1:0;
+    const int row=focused==ImGui::GetID("Acerca de")?2:focused==ImGui::GetID("Ajustes")?1:0;
     stickTarget=std::clamp(row+vertical,0,2);
    }
   }
@@ -129,15 +129,15 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
    return pressed;
   };
   if(menu.ShowSetup) {
-   if(menuButton("Setup",0))SetupVisible=true;
+   if(menuButton("Configurar",0))SetupVisible=true;
    if(ImGui::IsWindowAppearing())ImGui::SetItemDefaultFocus();
   } else {
    auto& randomizer=RandomizerMenu;
-   const char* label=randomizer.Available()&&randomizer.SelectedAtStartup?"Randomizer":"Start game";
+   const char* label=randomizer.Available()&&randomizer.SelectedAtStartup?"Aleatorizador":"Iniciar juego";
    bool launch=false;
    if(randomizer.Available()) {
     const float arrowWidth=menu.Height*.7f;
-    const float modeWidth=std::max(ImGui::CalcTextSize("Randomizer").x,ImGui::CalcTextSize("Start game").x)+2.f*arrowWidth;
+    const float modeWidth=std::max(ImGui::CalcTextSize("Aleatorizador").x,ImGui::CalcTextSize("Iniciar juego").x)+2.f*arrowWidth;
     const bool pressed=menuButton("##GameMode",0,true);
     if(ImGui::IsWindowAppearing())ImGui::SetItemDefaultFocus();
     const ImVec2 min=ImGui::GetItemRectMin(),max=ImGui::GetItemRectMax();
@@ -153,7 +153,7 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
      SaveRandomizerPreferences();
     }
     else launch=pressed;
-    label=randomizer.SelectedAtStartup?"Randomizer":"Start game";
+    label=randomizer.SelectedAtStartup?"Aleatorizador":"Iniciar juego";
     const ImVec2 text=ImGui::CalcTextSize(label);
     const auto color=ImGui::GetColorU32(ImGuiCol_Text);
     draw->AddText({max.x-arrowWidth-text.x,min.y+(menu.Height-text.y)*.5f},color,label);
@@ -175,33 +175,33 @@ inline void DrawStartup(Fast::Fast3dGui& gui,bool settingsVisible) {
     else {StartupVisible=false;SetupVisible=false;}
    }
   }
-  if(menuButton("Settings",1))Fast::Oot3d::RequestUnifiedSettings();
-  if(menuButton("About",2))AboutVisible=true;
+  if(menuButton("Ajustes",1))Fast::Oot3d::RequestUnifiedSettings();
+  if(menuButton("Acerca de",2))AboutVisible=true;
   ImGui::SetWindowFontScale(1.f);
   if(InterfaceHeadingFont)ImGui::PopFont();
   ImGui::PopStyleVar(2);ImGui::PopStyleColor();
   }
   ImGui::SetCursorPos({inset+28.f*scale,h-inset-44.f*scale-std::max(0.f,versionScale-.7f)*f});
-  ImGui::SetWindowFontScale(versionScale);ImGui::TextDisabled("OCARINA RETUNED  -  v0.8.0 Preview");ImGui::SetWindowFontScale(1.f);
+  ImGui::SetWindowFontScale(versionScale);ImGui::TextDisabled("OCARINA RETUNED  -  v0.8.0 Vista previa");ImGui::SetWindowFontScale(1.f);
   if(AboutVisible){
    ImGui::SetNextWindowSize({std::min(w*.8f,f*28),0},ImGuiCond_Always);
-   if(ImGui::BeginPopupModal("About Ocarina ReTuned",&AboutVisible,ImGuiWindowFlags_AlwaysAutoResize)){
+   if(ImGui::BeginPopupModal("Acerca de Ocarina ReTuned",&AboutVisible,ImGuiWindowFlags_AlwaysAutoResize)){
     ImGui::TextUnformatted("Ocarina ReTuned");ImGui::TextDisabled("0.8.0 Preview");ImGui::Spacing();
-    ImGui::TextWrapped("Ocarina of Time 3D with the Reframed single-screen HUD.");
-    ImGui::Spacing();if(ImGui::Button("Close")||ImGui::IsKeyPressed(ImGuiKey_Escape,false)||ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)){AboutVisible=false;ImGui::CloseCurrentPopup();}
+    ImGui::TextWrapped("Ocarina of Time 3D con el HUD de una sola pantalla de Reframed.");
+    ImGui::Spacing();if(ImGui::Button("Cerrar")||ImGui::IsKeyPressed(ImGuiKey_Escape,false)||ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)){AboutVisible=false;ImGui::CloseCurrentPopup();}
     ImGui::EndPopup();
-   }else ImGui::OpenPopup("About Ocarina ReTuned");
+   }else ImGui::OpenPopup("Acerca de Ocarina ReTuned");
   }
   if(SetupVisible) {
    ImGui::SetNextWindowSize({std::min(w*.84f,f*31),0},ImGuiCond_Always);
-   if(ImGui::BeginPopupModal("Game setup",&SetupVisible,ImGuiWindowFlags_AlwaysAutoResize)) {
-    ImGui::TextWrapped("This preview uses your prepared native game files. Saves and settings are kept in this app's own storage.");
-    ImGui::Spacing();ImGui::TextUnformatted("Game files: ready");
-    ImGui::TextWrapped("Choose and manage your texture pack under Settings > Graphics > Custom textures. Controller mappings and game options use the same settings before and during gameplay.");
-    if(ImGui::Button("Texture packs")){RequestedSettingsPage=static_cast<int>(SettingsPage::Graphics);Fast::Oot3d::RequestUnifiedSettings();SetupVisible=false;ImGui::CloseCurrentPopup();}
-    ImGui::SameLine();if(ImGui::Button("Done")){SetupVisible=false;ImGui::CloseCurrentPopup();}
+   if(ImGui::BeginPopupModal("Configuración del juego",&SetupVisible,ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::TextWrapped("Esta versión usa los archivos nativos del juego que ya preparaste. Las partidas y los ajustes se guardan en el almacenamiento de esta aplicación.");
+    ImGui::Spacing();ImGui::TextUnformatted("Archivos del juego: listos");
+    ImGui::TextWrapped("Elige y administra el paquete de texturas en Ajustes > Gráficos > Texturas personalizadas. Los controles y las opciones del juego son los mismos antes y durante la partida.");
+    if(ImGui::Button("Paquetes de texturas")){RequestedSettingsPage=static_cast<int>(SettingsPage::Graphics);Fast::Oot3d::RequestUnifiedSettings();SetupVisible=false;ImGui::CloseCurrentPopup();}
+    ImGui::SameLine();if(ImGui::Button("Listo")){SetupVisible=false;ImGui::CloseCurrentPopup();}
     ImGui::EndPopup();
-   } else ImGui::OpenPopup("Game setup");
+   } else ImGui::OpenPopup("Configuración del juego");
   }
  }
  ImGui::End();ImGui::GetStyle()=previous;ImGui::GetIO().FontGlobalScale=oldScale;ImGui::PopFont();

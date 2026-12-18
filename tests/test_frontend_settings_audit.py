@@ -12,9 +12,9 @@ class FrontendSettingsAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / 'host'
             path.write_bytes(b'Java_org_triaevum_android_RetunedDualScreen_surface\0')
-            with self.assertRaisesRegex(ValueError, 'Screen mode'):
+            with self.assertRaisesRegex(ValueError, 'Modo de pantalla'):
                 verify(path)
-            path.write_bytes(path.read_bytes() + b'Screen mode\0Bottom equipment panel\0')
+            path.write_bytes(path.read_bytes() + 'Modo de pantalla\0Panel inferior de equipo\0'.encode())
             self.assertEqual(verify(path)['display_controls'], 'PASS')
 
     def test_release_contract_can_require_dual_controls_even_if_backend_is_missing(self):

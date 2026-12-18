@@ -50,6 +50,20 @@ jobs:
           PYTHONPATH=tools/native:tools/reframed:tools/frontend python -c 'from pathlib import Path; from apply_mobile_frontend import apply; apply(Path("engine"))'
           python tools/randomizer/fetch_source.py build/randomizer-source
           python tools/randomizer/apply_android_launcher.py engine --source build/randomizer-source
+      - name: Check Android Vulkan 1.1 adapter policy
+        run: |
+          c++ -std=c++20 -D__ANDROID__ -I engine/runtime/three_ds_recomp/include \
+            tests/android_vulkan_adapter_policy.cpp \
+            engine/runtime/three_ds_recomp/src/fast/oot3d/vulkan_adapter_policy.cpp \
+            -o android-vulkan-adapter-policy-test
+          ./android-vulkan-adapter-policy-test
+      - name: Check ETC1 Vulkan texture uploads
+        run: |
+          c++ -std=c++20 tests/etc1_vulkan_upload.cpp -o etc1-vulkan-upload-test
+          ./etc1-vulkan-upload-test
+          "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++" \
+            -std=c++20 -Wall -Wextra -Werror -c tests/etc1_vulkan_upload.cpp \
+            -o etc1-vulkan-upload-android.o
       - name: Check packed integer vertex inputs
         run: |
           c++ -std=c++20 -I engine/runtime/three_ds_recomp/include tests/pica_vertex_packing.cpp engine/runtime/three_ds_recomp/src/fast/oot3d/pica_nri_vertex_input.cpp -o vertex-packing-test
@@ -70,6 +84,8 @@ jobs:
           ./settings-categories-test
           c++ -std=c++20 tests/render_resolution.cpp -o render-resolution-test
           ./render-resolution-test
+          c++ -std=c++20 -D__ANDROID__ tests/render_resolution.cpp -o render-resolution-android-test
+          ./render-resolution-android-test
           c++ -std=c++20 tests/texture_memory.cpp -o texture-memory-test
           ./texture-memory-test
           c++ -std=c++20 tests/output_gain.cpp -o output-gain-test
@@ -90,7 +106,6 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_FLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=." \
             -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=." \
-            -DTHREE_DS_RECOMP_ENABLE_IMMERSE=OFF \
             -DTHREE_DS_RECOMP_ENABLE_NRI_UPSCALER_SDKS=OFF \
             -DTHREE_DS_RECOMP_ENABLE_DLSS_MODULE=OFF
       - name: Check remote and controller menu navigation

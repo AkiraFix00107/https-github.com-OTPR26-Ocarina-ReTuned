@@ -13,8 +13,31 @@ A successful startup check does not guarantee correct rendering or performance.
 Restart to apply a selection, or choose Use system driver to revert. The existing
 startup-recovery screen also offers system-driver recovery after a crash.
 
-Vulkan 1.2 is still required. A Vulkan 1.1 driver exposing newer extensions is not
-currently supported by the renderer's initialization path.
+The system Vulkan driver is selected by default; importing a custom driver is
+optional. Vulkan 1.1 is the renderer's baseline. Synchronization2 and dynamic
+rendering are used only when available; NRI falls back to legacy queue submission,
+barriers, and render passes. Mali support remains experimental and has not been
+tested on hardware.
+
+Prepared installations, their launch profile, settings, caches, and saves live
+under the first directory returned by `getExternalMediaDirs()`
+(`Android/media/<package>`). On an app update, legacy internal prepared data is
+copied and verified before the old copy is removed. Back up this folder before
+uninstalling; restoring it after reinstall lets the app find the existing
+`native-launch.json` and compiled game module. Android loads executable modules
+from the app-private `native-runtime` cache; that copy is recreated from the
+verified media-folder module when needed, while the launch profile and game data
+remain in `Android/media`.
+
+The Android workflow uses one persistent signing identity. Configure the GitHub
+Actions secrets `ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64`,
+`ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD`, and
+`ANDROID_RELEASE_DEBUG_KEY_PASSWORD` with a JKS containing the
+`android-release-debug` alias. Generate and retain that keystore outside the
+repository; do not commit the JKS or passwords. The workflow fails rather than
+silently generating a different signing key when the secrets are missing. An APK
+already installed with an earlier, randomly generated key cannot be updated with
+the new identity; preserve its game data before replacing that APK.
 
 ## Reporting startup failures
 
@@ -22,7 +45,7 @@ If Ocarina ReTuned closes unexpectedly, open it again. On supported Android vers
 
 You can also open **Startup diagnostics** from first-time setup or the save-file manager. Paste the copied report into your GitHub issue, along with whether the ROM chooser appeared and what you last saw.
 
-The report includes the app version, device model, Android version, memory availability, advertised Vulkan capabilities, last recorded startup stage, and any captured failure. It excludes ROMs, saves, file paths, account identifiers, and raw exception messages. Nothing is uploaded automatically.
+The report includes the app version, device model, Android version, memory availability, advertised Vulkan capabilities, last recorded startup stage, and any captured failure. Native exception text is included up to 2,048 characters, with control characters replaced; review it for paths or other private details before sharing. Java stack reports and native tombstones remain structurally filtered. Nothing is uploaded automatically.
 
 Native startup checkpoints cover module loading,
 fonts, guest memory, Vulkan, shader preparation, and guest execution. Each records
@@ -36,13 +59,12 @@ The next diagnostics update distinguishes instance creation, surface creation,
 physical-device selection, logical-device creation, pipeline-cache creation, and
 command-resource creation. Candidate Vulkan versions are recorded before adapter
 selection, including when the renderer rejects a candidate. The renderer requires
-Vulkan 1.2; Android's advertised feature version alone does not establish the
+Vulkan 1.1; Android's advertised feature version alone does not establish the
 driver's runtime version.
 
-Caught native exceptions mark recovery as pending. Recognized errors retain the
-Vulkan operation and numeric `VkResult`, a minimum-version failure, or a known SDL
-initialization failure. Java linker errors can retain a missing symbol or a known
-library name. Unrecognized messages, paths, and other library names are omitted.
+Caught native exceptions mark recovery as pending and retain their bounded `what()`
+text so otherwise-unclassified Vulkan failures can be diagnosed. Java linker errors
+can retain a missing symbol or a known library name.
 
 On Android 12 and later, an available native tombstone is reduced to the signal,
 up to 12 frames from the crashing thread, module-relative program counters, known

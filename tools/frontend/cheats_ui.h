@@ -10,11 +10,11 @@ inline void DrawCheats() {
  std::lock_guard lock(Cheats.Mutex);
  auto options=Cheats.Options;
  bool changed=false;
- changed|=ImGui::Checkbox("Infinite health",&options.Health);
+ changed|=ImGui::Checkbox("Salud infinita",&options.Health);
  if(ImGui::GetContentRegionAvail().x>ImGui::GetFontSize()*26)ImGui::SameLine();
- changed|=ImGui::Checkbox("Infinite magic",&options.Magic);
- ImGui::TextWrapped("Uses your acquired items and current capacities.");
- ImGui::SeparatorText("Amounts");
+ changed|=ImGui::Checkbox("Magia infinita",&options.Magic);
+ ImGui::TextWrapped("Usa los objetos que has conseguido y la capacidad actual.");
+ ImGui::SeparatorText("Cantidades");
  const auto& state=Cheats.Snapshot;
  static CheatSnapshot draft;static bool initialized=false;
  if(!state.Ready)initialized=false;
@@ -22,12 +22,12 @@ inline void DrawCheats() {
   draft=state;initialized=true;
  }
  ImGui::BeginDisabled(!state.Ready||Cheats.Edit.Pending);
- if(ImGui::Button("Refresh amounts"))draft=state;
+ if(ImGui::Button("Actualizar cantidades"))draft=state;
  ImGui::EndDisabled();
  auto row=[&](const char* name,int& amount,int current,int maximum,bool& infinite){
   ImGui::PushID(name);
   ImGui::TextUnformatted(name);
-  const float toggleWidth=ImGui::GetFrameHeight()+ImGui::CalcTextSize("Infinite").x+ImGui::GetStyle().ItemInnerSpacing.x;
+  const float toggleWidth=ImGui::GetFrameHeight()+ImGui::CalcTextSize("Infinito").x+ImGui::GetStyle().ItemInnerSpacing.x;
   const float available=ImGui::GetContentRegionAvail().x-toggleWidth-ImGui::GetStyle().ItemSpacing.x;
   ImGui::SetNextItemWidth(std::max(1.f,std::min(available,ImGui::GetFontSize()*18.f)));
   int displayed=infinite?maximum:std::clamp(amount,0,maximum);
@@ -35,7 +35,7 @@ inline void DrawCheats() {
   if(ImGui::SliderInt("##amount",&displayed,0,maximum))amount=displayed;
   ImGui::EndDisabled();
   ImGui::SameLine();
-  if(ImGui::Checkbox("Infinite",&infinite)){
+  if(ImGui::Checkbox("Infinito",&infinite)){
    changed=true;
    if(!infinite)amount=std::clamp(current,0,maximum);
   }
@@ -53,7 +53,7 @@ inline void DrawCheats() {
  bool editable=!Cheats.Options.Rupees;
  for(unsigned i=0;i<CheatAmmunition.size();++i)editable|=state.Capacity[i]>0&&!Cheats.Options.Ammo[i];
  ImGui::BeginDisabled(!state.Ready||Cheats.Edit.Pending||!editable);
- if(ImGui::Button("Apply")){
+ if(ImGui::Button("Aplicar")){
   CheatEdit edit;edit.Pending=true;edit.Origin=draft;
   if(!Cheats.Options.Rupees)edit.Rupees=std::clamp(draft.Rupees,0,state.Wallet);
   for(unsigned i=0;i<CheatAmmunition.size();++i)
@@ -61,8 +61,8 @@ inline void DrawCheats() {
   Cheats.Edit=edit;Cheats.Message="Return to gameplay to apply changes.";
  }
  ImGui::EndDisabled();
- if(!state.Ready)ImGui::TextWrapped("Load a save to see your amounts and capacities.");
- ImGui::TextWrapped("Infinite locks that amount at your current maximum. Manual changes are retained when you save in game.");
+ if(!state.Ready)ImGui::TextWrapped("Carga una partida para ver las cantidades y capacidades.");
+ ImGui::TextWrapped("La opción infinita fija la cantidad en el máximo actual. Los cambios manuales se conservan al guardar en el juego.");
  if(!Cheats.Message.empty())ImGui::TextWrapped("%s",Cheats.Message.c_str());
 }
 }

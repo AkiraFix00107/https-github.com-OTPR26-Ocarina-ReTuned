@@ -17,6 +17,181 @@ def replace(path, before, after):
     path.write_text(source.replace(before, after))
 
 
+def route_android_context_paths(engine):
+    context = Path(engine) / 'runtime/three_ds_recomp/src/ship/Context.cpp'
+    text = context.read_text()
+    if '#include <cstdlib>' not in text:
+        include = '#include <cstring>'
+        if text.count(include) != 1:
+            raise ValueError('Android context include section changed: ' + str(context))
+        text = text.replace(include, include + '\n#include <cstdlib>')
+    for function, variable in (
+            ('std::string Context::GetAppBundlePath()', 'RETUNED_RESOURCE_DIRECTORY'),
+            ('std::string Context::GetAppDirectoryPath(', 'RETUNED_DATA_DIRECTORY')):
+        start = text.index(function)
+        android_branch = text.index('#if defined(__ANDROID__)', start)
+        external_path = text.index(
+            '    const char* externaldir = SDL_AndroidGetExternalStoragePath();',
+            android_branch)
+        if variable not in text[android_branch:external_path]:
+            text = (text[:external_path]
+                    + '    if (const char* root = std::getenv("' + variable + '")) return root;\n'
+                    + text[external_path:])
+    context.write_text(text)
+
+
+def route_android_host_data_path(engine):
+    host = Path(engine) / 'ports/android/runtime/android_host.cpp'
+    text = host.read_text()
+    include = '#include <cstdlib>\n'
+    if include not in text:
+        anchor = '#include <cstdio>\n'
+        if text.count(anchor) != 1:
+            raise ValueError('Android host include context changed: ' + str(host))
+        text = text.replace(anchor, anchor + include, 1)
+
+    before = '    const char* root = SDL_AndroidGetExternalStoragePath();'
+    after = ('    const char* root = std::getenv("RETUNED_DATA_DIRECTORY");\n'
+             '    if (!root || !*root) {\n'
+             '        throw std::runtime_error("Prepared game data directory is unavailable");\n'
+             '    }')
+    if after not in text:
+        if text.count(before) != 1:
+            raise ValueError('Android host data-directory context changed: ' + str(host))
+        text = text.replace(before, after, 1)
+    host.write_text(text)
+
+
+def patch_android_resource_mount(engine):
+    engine = Path(engine)
+    archive_manager = engine / 'runtime/three_ds_recomp/src/ship/resource/archive/ArchiveManager.cpp'
+    text = archive_manager.read_text()
+    for header in ('<cerrno>', '<cstdio>', '<cstring>'):
+        include = '#include ' + header + '\n'
+        if include not in text:
+            anchor = '#include <filesystem>\n'
+            if text.count(anchor) != 1:
+                raise ValueError('Android archive manager include context changed: '
+                                 + str(archive_manager))
+            text = text.replace(anchor, anchor + include, 1)
+
+    directory_archive = (
+        '    if (std::filesystem::is_directory(path)) {\n'
+        '        archive = dynamic_pointer_cast<Archive>(std::make_shared<FolderArchive>(archivePath));\n'
+        '    } else if (StringHelper::IEquals(extension, ".o2r") || StringHelper::IEquals(extension, ".zip")) {')
+    archive_choice = (
+        '    if (StringHelper::IEquals(extension, ".o2r") || StringHelper::IEquals(extension, ".zip")) {')
+    if directory_archive not in text:
+        if text.count(archive_choice) != 1:
+            raise ValueError('Android archive selection context changed: ' + str(archive_manager))
+        text = text.replace(archive_choice, directory_archive, 1)
+
+    archive_failure = (
+        '    if (!archive->IsLoaded()) {\n'
+        '        SPDLOG_WARN("Attempting to add unloaded Archive at {} to Archive Manager", archive->GetPath());')
+    archive_diagnostic = (
+        '    if (!archive->IsLoaded()) {\n'
+        '        const int archiveErrno = errno;\n'
+        '        std::fprintf(stderr, "Native resource archive failed: path=%s, errno=%d (%s)\\n",\n'
+        '                     archive->GetPath().c_str(), archiveErrno, std::strerror(archiveErrno));\n'
+        '        SPDLOG_WARN("Attempting to add unloaded Archive at {} to Archive Manager", archive->GetPath());')
+    if archive_diagnostic not in text:
+        if text.count(archive_failure) != 1:
+            raise ValueError('Android archive failure context changed: ' + str(archive_manager))
+        text = text.replace(archive_failure, archive_diagnostic, 1)
+    archive_manager.write_text(text)
+
+    demo_context = engine / 'tools/oot3d/native_demo_host/oot3d_demo_host_context.cpp'
+    text = demo_context.read_text()
+    for header in ('<cerrno>', '<cstdio>', '<cstring>', '<system_error>'):
+        include = '#include ' + header + '\n'
+        if include not in text:
+            anchor = '#include <cstdint>\n'
+            if text.count(anchor) != 1:
+                raise ValueError('Android demo context include context changed: '
+                                 + str(demo_context))
+            text = text.replace(anchor, anchor + include, 1)
+    mount_failure = (
+        '    if (!context->InitResourceManager(resourceRoots, {}, 1, false)) {\n'
+        '        throw std::runtime_error("failed to mount native demo resources");')
+    mount_diagnostic = (
+        '    if (!context->InitResourceManager(resourceRoots, {}, 1, false)) {\n'
+        '        const int mountErrno = errno;\n'
+        '        std::error_code statusError;\n'
+        '        const auto resourceStatus = std::filesystem::status(args.ResourceRoot, statusError);\n'
+        '        std::fprintf(stderr, "Native resource mount failed: --resource-root=%s; exists=%s; directory=%s; status_error=%s; errno=%d (%s)\\n",\n'
+        '                     args.ResourceRoot.string().c_str(),\n'
+        '                     std::filesystem::exists(resourceStatus) ? "yes" : "no",\n'
+        '                     std::filesystem::is_directory(resourceStatus) ? "yes" : "no",\n'
+        '                     statusError ? statusError.message().c_str() : "none",\n'
+        '                     mountErrno, std::strerror(mountErrno));\n'
+        '        throw std::runtime_error("failed to mount native demo resources");')
+    if mount_diagnostic not in text:
+        if text.count(mount_failure) != 1:
+            raise ValueError('Android resource mount failure context changed: ' + str(demo_context))
+        text = text.replace(mount_failure, mount_diagnostic, 1)
+    demo_context.write_text(text)
+
+
+def update_android_preparation_kit(assets):
+    import copy
+    import hashlib
+    import json
+    import tempfile
+    import zipfile
+
+    assets = Path(assets)
+    archive = assets / 'preparation-kit.zip'
+    metadata_path = assets / 'preparation-kit.json'
+    if not metadata_path.is_file() or not archive.is_file():
+        return
+    metadata = json.loads(metadata_path.read_text())
+    if metadata.get('format') != 'retuned_preparation_asset_v1':
+        raise ValueError('Unsupported preparation asset.')
+    sources = {
+        'project/tools/native/rom_setup.py': Path(__file__).with_name('rom_setup.py'),
+        'project/tools/native/android/rom_preparation.py':
+            Path(__file__).parent / 'android/rom_preparation.py',
+        'project/tools/native/android/retuned_setup_entry.py':
+            Path(__file__).parent / 'android/retuned_setup_entry.py',
+    }
+    replacements = {name: path.read_bytes() for name, path in sources.items()}
+    with zipfile.ZipFile(archive) as original:
+        entries = original.infolist()
+        names = [entry.filename for entry in entries]
+        if len(names) != len(set(names)):
+            raise ValueError('ROM preparation kit contains duplicate paths.')
+        missing = {'project/tools/native/rom_setup.py',
+                   'project/tools/native/android/rom_preparation.py'} - set(names)
+        if missing:
+            raise ValueError('ROM preparation kit is missing required source files: '
+                             + ', '.join(sorted(missing)))
+        with tempfile.TemporaryDirectory(dir=assets) as temporary:
+            updated = Path(temporary) / archive.name
+            with zipfile.ZipFile(updated, 'w') as output:
+                output.comment = original.comment
+                for entry in entries:
+                    replacement = replacements.get(entry.filename)
+                    if replacement is not None:
+                        output.writestr(copy.copy(entry), replacement)
+                    else:
+                        with original.open(entry) as source, output.open(copy.copy(entry), 'w') as target:
+                            shutil.copyfileobj(source, target)
+                for name, contents in replacements.items():
+                    if name not in names:
+                        output.writestr(name, contents)
+            updated.replace(archive)
+
+    digest = hashlib.sha256()
+    with archive.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    metadata['sha256'] = digest.hexdigest()
+    with zipfile.ZipFile(archive) as updated:
+        metadata['unpacked_bytes'] = sum(entry.file_size for entry in updated.infolist())
+    metadata_path.write_text(json.dumps(metadata, sort_keys=True) + '\n')
+
+
 def install_randomizer_documents(activity):
     shutil.copy2(Path(__file__).parent/'android/RandomizerDocuments.java',activity.parent/'RandomizerDocuments.java')
     if 'private RandomizerDocuments retunedRuns;' not in activity.read_text():
@@ -25,10 +200,12 @@ def install_randomizer_documents(activity):
     public boolean retunedImportRun(int slot){return retunedRuns!=null&&retunedRuns.chooseImport(slot);}
     public boolean retunedExportRun(int slot,byte[] bytes){return retunedRuns!=null&&retunedRuns.chooseExport(slot,bytes);}
     public String retunedTakeRunDocument(){return retunedRuns==null?"":retunedRuns.takeResult();}''')
-    replace(activity,'    private RandomizerDocuments retunedRuns;',
-            '    private RandomizerDocuments retunedRuns;\n    public boolean retunedLaunchRun(String arguments,int slot,boolean newGame){return RandomizerSession.queue(this,arguments,slot,newGame);}')
-    replace(activity, '    private RandomizerDocuments retunedRuns;',
-            '''    private RandomizerDocuments retunedRuns;
+    if 'public boolean retunedLaunchRun(' not in activity.read_text():
+        replace(activity,'    private RandomizerDocuments retunedRuns;',
+                '    private RandomizerDocuments retunedRuns;\n    public boolean retunedLaunchRun(String arguments,int slot,boolean newGame){return RandomizerSession.queue(this,arguments,slot,newGame);}')
+    if 'public boolean retunedPrepareRandomizer(String id)' not in activity.read_text():
+        replace(activity, '    private RandomizerDocuments retunedRuns;',
+                '''    private RandomizerDocuments retunedRuns;
     public boolean retunedPrepareRandomizer(String id) {
         if (RomPreparationService.randomizerJob(this, id) == null) return false;
         startForegroundService(new android.content.Intent(this, RomPreparationService.class)
@@ -37,8 +214,10 @@ def install_randomizer_documents(activity):
     }''')
     replace(activity,'        retunedTextures=new TextureFolder(this);',
             '        retunedTextures=new TextureFolder(this);\n        retunedRuns=new RandomizerDocuments(this);')
-    replace(activity,'        if(request==TextureFolder.REQUEST',
-            '        if(retunedRuns!=null&&retunedRuns.result(request,result,data))return;\n        if(request==TextureFolder.REQUEST')
+    result_handler='        if(retunedRuns!=null&&retunedRuns.result(request,result,data))return;'
+    if result_handler not in activity.read_text():
+        replace(activity,'        if(request==TextureFolder.REQUEST',
+                result_handler+'\n        if(request==TextureFolder.REQUEST')
 
 
 def add_randomizer_tools(assets, recipe=None):
@@ -184,7 +363,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
     replace(gradle, '"triaevum_title_bootstrap", "triaevum_title_aot", "c++_shared"',
             '"triaevum_title_bootstrap", "c++_shared"')
     replace(root / 'app/src/main/AndroidManifest.xml',
-            'android:label="TriAevum — Echoes of Time"', 'android:label="Ocarina ReTuned"')
+            'android:label="TriAevum — Echoes of Time"', 'android:label="Ocarina ReTuned: Edicion Gama Baja"')
     activity = root / 'app/src/main/java/org/triaevum/android/TriAevumActivity.java'
     gameplay = activity.with_name('RetunedGameActivity.java')
     if gameplay.exists():
@@ -234,7 +413,7 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
 
 
     # The Java bootstrap can run before SDL/title loading on a clean install.
-    for name in ('RandomizerSession.java', 'RandomizerRestartActivity.java', 'GraphicsDriver.java', 'GraphicsDriverRestartActivity.java', 'GraphicsDriverPickerActivity.java', 'GraphicsDriverProbeService.java', 'RomSetupActivity.java', 'RomPreparationActivity.java', 'RomPreparationService.java', 'PreparationSession.java', 'PreparationProgress.java', 'GameSession.java', 'PreparationUpdate.java', 'PreparationKit.java', 'SaveFilesCore.java', 'SaveDocumentStore.java', 'SaveFiles.java', 'SaveFilesActivity.java', 'PlayerModelsActivity.java', 'StartupReport.java', 'NativeCrashReport.java', 'StartupDiagnostics.java', 'StartupDiagnosticsActivity.java'):
+    for name in ('PreparedGameStorage.java', 'RandomizerSession.java', 'RandomizerRestartActivity.java', 'GraphicsDriver.java', 'GraphicsDriverRestartActivity.java', 'GraphicsDriverPickerActivity.java', 'GraphicsDriverProbeService.java', 'RomSetupActivity.java', 'RomPreparationActivity.java', 'RomPreparationService.java', 'PreparationSession.java', 'PreparationProgress.java', 'GameSession.java', 'PreparationUpdate.java', 'PreparationKit.java', 'SaveFilesCore.java', 'SaveDocumentStore.java', 'SaveFiles.java', 'SaveFilesActivity.java', 'PlayerModelsActivity.java', 'StartupReport.java', 'NativeCrashReport.java', 'StartupDiagnostics.java', 'StartupDiagnosticsActivity.java'):
         shutil.copy2(Path(__file__).parent/'android'/name, activity.parent/name)
     manifest = root/'app/src/main/AndroidManifest.xml'
     text = manifest.read_text()
@@ -323,7 +502,11 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
     if 'StartupDiagnostics.stage(this, "loading SDL and game libraries")' not in text:
         text = text.replace('        super.onCreate(state);', '        StartupDiagnostics.stage(this, "loading SDL and game libraries");\n        super.onCreate(state);\n        if (org.libsdl.app.SDLActivity.mBrokenLibraries) {\n            if (!StartupDiagnostics.prefs(this).getBoolean("pending", false)) StartupDiagnostics.failure(this, new IllegalStateException("SDL initialization failed"));\n            startActivity(new android.content.Intent(this, StartupDiagnosticsActivity.class)); finish(); return;\n        }\n        StartupDiagnostics.stage(this, "SDL activity created");')
         text = text.replace('        return new TriAevumSurface(context, maximumShortEdge);', '        StartupDiagnostics.stage(this, "creating graphics surface");\n        return new TriAevumSurface(context, maximumShortEdge);')
-    text = text.replace('        File profile = new File(getExternalFilesDir(null), "native-launch.json");', '        StartupDiagnostics.stage(this, "starting native runtime / Vulkan initialization");\n        File profile = new File(getExternalFilesDir(null), "native-launch.json");')
+    profile_line = '        File profile = new File(PreparedGameStorage.rootOrThrow(this), "native-launch.json");'
+    text = text.replace('        File profile = new File(getExternalFilesDir(null), "native-launch.json");', profile_line)
+    if 'StartupDiagnostics.stage(this, "starting native runtime / Vulkan initialization");' not in text:
+        text = text.replace(profile_line, '        StartupDiagnostics.stage(this, "starting native runtime / Vulkan initialization");\n'
+            + profile_line)
     if 'SDLActivity.mBrokenLibraries' not in text:
         text = text.replace('        super.onCreate(state);', '        super.onCreate(state);\n        if (org.libsdl.app.SDLActivity.mBrokenLibraries) {\n            if (!StartupDiagnostics.prefs(this).getBoolean("pending", false)) StartupDiagnostics.failure(this, new IllegalStateException("SDL initialization failed"));\n            startActivity(new android.content.Intent(this, StartupDiagnosticsActivity.class)); finish(); return;\n        }')
     if 'public void loadLibraries()' not in text:
@@ -333,15 +516,17 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             '        StartupDiagnostics.stage(this, "SDL activity created");\n        GameSession.attach(this);')
     text=text.replace('new android.content.Intent(this,PlayerModelsActivity.class).putExtra("choose-pak",true)',
         'new android.content.Intent(this,PlayerModelsActivity.class)')
-    text = re.sub(r'    public void retunedOpenGraphicsDriver\(\)\{[^\n]*\}\n', '', text)
+    open_driver = '    public void retunedOpenGraphicsDriver(){runOnUiThread(()->GraphicsDriver.choose(this));}'
+    if open_driver not in text:
+        text = re.sub(r'    public void retunedOpenGraphicsDriver\(\)\{[^\n]*\}\n', '', text)
     if 'String retunedGraphicsDriverStatus()' not in text:
         text=text.replace('    @Override public void loadLibraries() {',
             '    public String retunedGraphicsDriverStatus(){return GraphicsDriver.status(this);}\n'
             '    public void retunedUseSystemDriver(){runOnUiThread(()->GraphicsDriver.useSystem(this));}\n'
             '    @Override public void loadLibraries() {')
-    text=text.replace('    @Override public void loadLibraries() {',
-        '    public void retunedOpenGraphicsDriver(){runOnUiThread(()->GraphicsDriver.choose(this));}\n'
-        '    @Override public void loadLibraries() {')
+    if open_driver not in text:
+        text=text.replace('    @Override public void loadLibraries() {',
+            open_driver+'\n    @Override public void loadLibraries() {')
     if 'request==GraphicsDriver.PICK_REQUEST' not in text:
         text=text.replace('        if(request==TextureFolder.REQUEST',
             '        if(request==GraphicsDriver.PICK_REQUEST){GraphicsDriver.result(data);return;}\n        if(request==TextureFolder.REQUEST')
@@ -350,6 +535,21 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             '    public boolean retunedDriverNeedsRestart(){return GraphicsDriver.needsRestart(this);}\n'
             '    public void retunedRestartForDriver(){runOnUiThread(()->GraphicsDriver.restart(this));}\n'
             '    @Override public void loadLibraries() {')
+    if 'RETUNED_DATA_DIRECTORY' not in text:
+        text = text.replace('    @Override public void loadLibraries() {',
+            '    @Override public void loadLibraries() {\n'
+            '        try {\n'
+            '            String dataRoot = PreparedGameStorage.rootOrThrow(this).getAbsolutePath();\n'
+            '            android.system.Os.setenv("RETUNED_DATA_DIRECTORY", dataRoot, true);\n'
+            '            android.system.Os.setenv("RETUNED_RESOURCE_DIRECTORY", dataRoot, true);\n'
+            '            android.system.Os.setenv("TRIAEVUM_RENDERER_CACHE_DIR",\n'
+            '                    new java.io.File(dataRoot, "cache/spirv").getAbsolutePath(), true);\n'
+            '            android.os.Process.setThreadPriority(android.os.Process.myTid(),\n'
+            '                    android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);\n'
+            '        } catch (Exception error) {\n'
+            '            StartupDiagnostics.failure(this, error);\n'
+            '            throw new IllegalStateException("Prepared game storage is unavailable.", error);\n'
+            '        }')
     if 'GraphicsDriver.load(this' not in text:
         text = text.replace('    @Override public void loadLibraries() {',
             '    @Override public void loadLibraries() {\n        try { GraphicsDriver.load(this,GraphicsDriver.read(this)); android.system.Os.setenv("SDL_VULKAN_LIBRARY",getApplicationInfo().nativeLibraryDir+"/libretuned_vulkan.so",true); }\n        catch(Exception | LinkageError error){StartupDiagnostics.failure(this,error);throw new IllegalStateException("Graphics driver initialization failed",error);}')
@@ -396,12 +596,16 @@ tasks.named("preBuild") { dependsOn("stampPreparationIdentity") }
             shutil.copytree(source, destination, dirs_exist_ok=True)
         print('Private preparation fixture staged for local testing; do not publish this package.')
 
+    update_android_preparation_kit(asset)
     if private_randomizer or randomizer_recipe:
         add_randomizer_tools(asset, randomizer_recipe)
     if preparation_native_stage is not None:
         from preparation_identity import stamp_android
         stamp_android(asset, root/'app/src/main/jniLibs/arm64-v8a', Path(preparation_native_stage)/'arm64-v8a')
 
+    route_android_context_paths(engine)
+    route_android_host_data_path(engine)
+    patch_android_resource_mount(engine)
     from apply_android_startup import apply as apply_startup
     apply_startup(engine)
 

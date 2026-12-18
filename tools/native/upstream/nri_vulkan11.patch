@@ -1,0 +1,622 @@
+diff --git a/Source/Creation/Creation.cpp b/Source/Creation/Creation.cpp
+index d1563ca4..f6eacd90 100644
+--- a/Source/Creation/Creation.cpp
++++ b/Source/Creation/Creation.cpp
+@@ -285,7 +285,7 @@ static void UpdateAdaptersD3D(AdapterDesc* adapterDescs, uint32_t& adapterDescNu
+ static void UpdateAdaptersVK(AdapterDesc* adapterDescs, uint32_t& adapterDescNum, VkPhysicalDevice precreatedPhysicalDevice) {
+     // Variables first
+     VkApplicationInfo applicationInfo = {};
+-    applicationInfo.apiVersion = VK_API_VERSION_1_2; // 1.3 not needed here
++    applicationInfo.apiVersion = VK_API_VERSION_1_1;
+ 
+     VkInstanceCreateInfo instanceCreateInfo = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+     instanceCreateInfo.pApplicationInfo = &applicationInfo;
+diff --git a/Source/VK/CommandBufferVK.hpp b/Source/VK/CommandBufferVK.hpp
+index 73dd1df3..32b0e056 100644
+--- a/Source/VK/CommandBufferVK.hpp
++++ b/Source/VK/CommandBufferVK.hpp
+@@ -1464,7 +1464,131 @@ static inline VkAccessFlags2 GetAccessFlags(AccessBits accessBits) {
+     return flags;
+ }
+ 
++static inline VkAccessFlags GetLegacyAccessFlags(AccessBits accessBits) {
++    VkAccessFlags flags = 0;
++    if (accessBits & AccessBits::INDEX_BUFFER)
++        flags |= VK_ACCESS_INDEX_READ_BIT;
++    if (accessBits & AccessBits::VERTEX_BUFFER)
++        flags |= VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
++    if (accessBits & AccessBits::CONSTANT_BUFFER)
++        flags |= VK_ACCESS_UNIFORM_READ_BIT;
++    if (accessBits & AccessBits::ARGUMENT_BUFFER)
++        flags |= VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
++    if (accessBits & AccessBits::SCRATCH_BUFFER)
++        flags |= VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
++    if (accessBits & AccessBits::COLOR_ATTACHMENT_READ)
++        flags |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
++    if (accessBits & AccessBits::COLOR_ATTACHMENT_WRITE)
++        flags |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++    if (accessBits & AccessBits::DEPTH_STENCIL_ATTACHMENT_READ)
++        flags |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
++    if (accessBits & AccessBits::DEPTH_STENCIL_ATTACHMENT_WRITE)
++        flags |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
++    if (accessBits & AccessBits::SHADING_RATE_ATTACHMENT)
++        flags |= VK_ACCESS_MEMORY_READ_BIT;
++    if (accessBits & AccessBits::INPUT_ATTACHMENT)
++        flags |= VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
++    if (accessBits & AccessBits::ACCELERATION_STRUCTURE_READ)
++        flags |= VK_ACCESS_MEMORY_READ_BIT;
++    if (accessBits & AccessBits::ACCELERATION_STRUCTURE_WRITE)
++        flags |= VK_ACCESS_MEMORY_WRITE_BIT;
++    if (accessBits & AccessBits::MICROMAP_READ)
++        flags |= VK_ACCESS_MEMORY_READ_BIT;
++    if (accessBits & AccessBits::MICROMAP_WRITE)
++        flags |= VK_ACCESS_MEMORY_WRITE_BIT;
++    if (accessBits & AccessBits::SHADER_BINDING_TABLE)
++        flags |= VK_ACCESS_SHADER_READ_BIT;
++    if (accessBits & AccessBits::SHADER_RESOURCE)
++        flags |= VK_ACCESS_SHADER_READ_BIT;
++    if (accessBits & AccessBits::SHADER_RESOURCE_STORAGE)
++        flags |= VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
++    if (accessBits & (AccessBits::COPY_SOURCE | AccessBits::RESOLVE_SOURCE))
++        flags |= VK_ACCESS_TRANSFER_READ_BIT;
++    if (accessBits & (AccessBits::COPY_DESTINATION | AccessBits::RESOLVE_DESTINATION | AccessBits::CLEAR_STORAGE))
++        flags |= VK_ACCESS_TRANSFER_WRITE_BIT;
++    return flags;
++}
++
+ NRI_INLINE void CommandBufferVK::Barrier(const BarrierDesc& barrierDesc) {
++    if (!m_Device.m_IsSupported.synchronization2) {
++        VkPipelineStageFlags srcStageMask = 0;
++        VkPipelineStageFlags dstStageMask = 0;
++        Scratch<VkMemoryBarrier> memoryBarriers = NRI_ALLOCATE_SCRATCH(m_Device, VkMemoryBarrier, barrierDesc.globalNum);
++        for (uint32_t i = 0; i < barrierDesc.globalNum; i++) {
++            const GlobalBarrierDesc& in = barrierDesc.globals[i];
++            memoryBarriers[i] = {};
++            memoryBarriers[i].srcAccessMask = GetLegacyAccessFlags(in.before.access);
++            memoryBarriers[i].dstAccessMask = GetLegacyAccessFlags(in.after.access);
++            srcStageMask |= GetLegacyPipelineStageFlags(in.before.stages);
++            dstStageMask |= GetLegacyPipelineStageFlags(in.after.stages);
++        }
++
++        Scratch<VkBufferMemoryBarrier> bufferBarriers = NRI_ALLOCATE_SCRATCH(m_Device, VkBufferMemoryBarrier, barrierDesc.bufferNum);
++        for (uint32_t i = 0; i < barrierDesc.bufferNum; i++) {
++            const BufferBarrierDesc& in = barrierDesc.buffers[i];
++            const BufferVK& bufferVK = *(const BufferVK*)in.buffer;
++            VkBufferMemoryBarrier& barrier = bufferBarriers[i];
++            barrier = {};
++            barrier.srcAccessMask = GetLegacyAccessFlags(in.before.access);
++            barrier.dstAccessMask = GetLegacyAccessFlags(in.after.access);
++            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++            barrier.buffer = bufferVK.GetHandle();
++            barrier.offset = 0;
++            barrier.size = VK_WHOLE_SIZE;
++            srcStageMask |= GetLegacyPipelineStageFlags(in.before.stages);
++            dstStageMask |= GetLegacyPipelineStageFlags(in.after.stages);
++        }
++
++        bool isRegionLocal = false;
++        Scratch<VkImageMemoryBarrier> textureBarriers = NRI_ALLOCATE_SCRATCH(m_Device, VkImageMemoryBarrier, barrierDesc.textureNum);
++        for (uint32_t i = 0; i < barrierDesc.textureNum; i++) {
++            const TextureBarrierDesc& in = barrierDesc.textures[i];
++            const TextureVK& textureVK = *(TextureVK*)in.texture;
++            const QueueVK* srcQueue = (QueueVK*)in.srcQueue;
++            const QueueVK* dstQueue = (QueueVK*)in.dstQueue;
++            VkImageMemoryBarrier& barrier = textureBarriers[i];
++            barrier = {};
++            barrier.srcAccessMask = GetLegacyAccessFlags(in.before.access);
++            barrier.dstAccessMask = GetLegacyAccessFlags(in.after.access);
++            barrier.oldLayout = GetImageLayout(in.before.layout);
++            barrier.newLayout = GetImageLayout(in.after.layout);
++            barrier.srcQueueFamilyIndex = in.srcQueue ? srcQueue->GetFamilyIndex() : VK_QUEUE_FAMILY_IGNORED;
++            barrier.dstQueueFamilyIndex = in.dstQueue ? dstQueue->GetFamilyIndex() : VK_QUEUE_FAMILY_IGNORED;
++            barrier.image = textureVK.GetHandle();
++            barrier.subresourceRange = {
++                GetImageAspectFlags(in.planes, textureVK.GetDesc().format),
++                in.mipOffset,
++                (in.mipNum == REMAINING) ? VK_REMAINING_MIP_LEVELS : in.mipNum,
++                in.layerOffset,
++                (in.layerNum == REMAINING) ? VK_REMAINING_ARRAY_LAYERS : in.layerNum,
++            };
++            srcStageMask |= GetLegacyPipelineStageFlags(in.before.stages);
++            dstStageMask |= GetLegacyPipelineStageFlags(in.after.stages);
++
++            if (!m_Device.m_IsSupported.dynamicRendering) {
++                if (in.after.layout == Layout::INPUT_ATTACHMENT)
++                    AddInputAttachmentRange(m_InputAttachmentRanges, textureVK.GetHandle(), barrier.subresourceRange);
++                else
++                    RemoveInputAttachmentRange(m_InputAttachmentRanges, textureVK.GetHandle(), barrier.subresourceRange);
++            }
++            if (m_RenderPass && in.after.layout == Layout::INPUT_ATTACHMENT)
++                isRegionLocal = true;
++        }
++
++        if (srcStageMask == 0)
++            srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
++        if (dstStageMask == 0)
++            dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
++        const auto& vk = m_Device.GetDispatchTable();
++        vk.CmdPipelineBarrier(m_Handle, srcStageMask, dstStageMask,
++                             isRegionLocal ? VK_DEPENDENCY_BY_REGION_BIT : 0,
++                             barrierDesc.globalNum, memoryBarriers,
++                             barrierDesc.bufferNum, bufferBarriers,
++                             barrierDesc.textureNum, textureBarriers);
++        return;
++    }
++
+     // Global
+     Scratch<VkMemoryBarrier2> memoryBarriers = NRI_ALLOCATE_SCRATCH(m_Device, VkMemoryBarrier2, barrierDesc.globalNum);
+     for (uint32_t i = 0; i < barrierDesc.globalNum; i++) {
+@@ -1569,7 +1693,10 @@ NRI_INLINE void CommandBufferVK::EndQuery(QueryPool& queryPool, uint32_t offset)
+     if (queryPoolVK.GetType() == VK_QUERY_TYPE_TIMESTAMP) {
+         // TODO: https://registry.khronos.org/vulkan/specs/latest/man/html/vkCmdWriteTimestamp.html
+         // https://docs.vulkan.org/samples/latest/samples/api/timestamp_queries/README.html
+-        vk.CmdWriteTimestamp2(m_Handle, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, queryPoolVK.GetHandle(), offset);
++        if (m_Device.m_IsSupported.synchronization2)
++            vk.CmdWriteTimestamp2(m_Handle, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, queryPoolVK.GetHandle(), offset);
++        else
++            vk.CmdWriteTimestamp(m_Handle, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queryPoolVK.GetHandle(), offset);
+     } else
+         vk.CmdEndQuery(m_Handle, queryPoolVK.GetHandle(), offset);
+ }
+diff --git a/Source/VK/ConversionVK.h b/Source/VK/ConversionVK.h
+index 5cfb7382..94bd51f1 100644
+--- a/Source/VK/ConversionVK.h
++++ b/Source/VK/ConversionVK.h
+@@ -432,6 +432,51 @@ constexpr VkPipelineStageFlags2 GetPipelineStageFlags(StageBits stageBits) {
+     return flags;
+ }
+ 
++constexpr VkPipelineStageFlags GetLegacyPipelineStageFlags(StageBits stageBits) {
++    if (stageBits == StageBits::ALL)
++        return VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    if (stageBits == StageBits::NONE)
++        return VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++
++    VkPipelineStageFlags flags = 0;
++    if (stageBits & StageBits::INDEX_INPUT)
++        flags |= VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
++    if (stageBits & StageBits::VERTEX_SHADER)
++        flags |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
++    if (stageBits & StageBits::TESS_CONTROL_SHADER)
++        flags |= VK_PIPELINE_STAGE_TESSELLATION_CONTROL_SHADER_BIT;
++    if (stageBits & StageBits::TESS_EVALUATION_SHADER)
++        flags |= VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT;
++    if (stageBits & StageBits::GEOMETRY_SHADER)
++        flags |= VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT;
++    if (stageBits & (StageBits::TASK_SHADER | StageBits::MESH_SHADER))
++        flags |= VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    if (stageBits & StageBits::FRAGMENT_SHADER)
++        flags |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
++    if (stageBits & StageBits::DEPTH_STENCIL_ATTACHMENT)
++        flags |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
++    if (stageBits & StageBits::COLOR_ATTACHMENT)
++        flags |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
++    if (stageBits & StageBits::SHADING_RATE_ATTACHMENT)
++        flags |= VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    if (stageBits & StageBits::COMPUTE_SHADER)
++        flags |= VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
++    if (stageBits & StageBits::RAY_TRACING_SHADERS)
++        flags |= VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    if (stageBits & StageBits::INDIRECT)
++        flags |= VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT;
++    if (stageBits & (StageBits::COPY | StageBits::RESOLVE | StageBits::CLEAR_STORAGE))
++        flags |= VK_PIPELINE_STAGE_TRANSFER_BIT;
++    if (stageBits & StageBits::ACCELERATION_STRUCTURE)
++        flags |= VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    if (stageBits & StageBits::MICROMAP)
++        flags |= VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++
++    if (flags == 0)
++        return VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    return flags;
++}
++
+ constexpr VkShaderStageFlags GetShaderStageFlags(StageBits stage) {
+     // Check non-mask values first
+     if (stage == StageBits::ALL)
+diff --git a/Source/VK/DeviceVK.h b/Source/VK/DeviceVK.h
+index b53bcb38..345c24f2 100644
+--- a/Source/VK/DeviceVK.h
++++ b/Source/VK/DeviceVK.h
+@@ -105,6 +105,8 @@ struct FramebufferCacheEntry {
+ struct IsSupported {
+     uint32_t deviceAddress                : 1;
+     uint32_t dynamicRendering             : 1;
++    uint32_t synchronization2             : 1;
++    uint32_t timelineSemaphore            : 1;
+     uint32_t copyCommands2                : 1;
+     uint32_t swapChainMutableFormat       : 1;
+     uint32_t presentId                    : 1;
+diff --git a/Source/VK/DeviceVK.hpp b/Source/VK/DeviceVK.hpp
+index 5c94d5e8..c57b82bb 100644
+--- a/Source/VK/DeviceVK.hpp
++++ b/Source/VK/DeviceVK.hpp
+@@ -501,9 +501,9 @@ Result DeviceVK::Create(const DeviceCreationDesc& desc, const DeviceCreationVKDe
+                 m_VK.GetPhysicalDeviceProperties2(deviceGroups[i].physicalDevices[0], &props);
+ 
+                 uint32_t majorVersion = VK_API_VERSION_MAJOR(props.properties.apiVersion);
+-                m_MinorVersion = VK_API_VERSION_MINOR(props.properties.apiVersion);
++                m_MinorVersion = std::min(VK_API_VERSION_MINOR(props.properties.apiVersion), 2U);
+ 
+-                bool isSupported = (majorVersion * 10 + m_MinorVersion) >= 12;
++                bool isSupported = (majorVersion * 10 + m_MinorVersion) >= 11;
+                 if (desc.adapterDesc) {
+                     Uid_t uid = ConstructUid(idProps.deviceLUID, idProps.deviceUUID, idProps.deviceLUIDValid);
+                     if (CompareUid(uid, desc.adapterDesc->uid)) {
+@@ -587,7 +587,8 @@ Result DeviceVK::Create(const DeviceCreationDesc& desc, const DeviceCreationVKDe
+     PNEXTCHAIN_APPEND_STRUCT(features11);
+ 
+     VkPhysicalDeviceVulkan12Features features12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+-    PNEXTCHAIN_APPEND_STRUCT(features12);
++    if (m_MinorVersion >= 2)
++        PNEXTCHAIN_APPEND_STRUCT(features12);
+ 
+     VkPhysicalDeviceVulkan13Features features13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+     if (m_MinorVersion >= 3)
+@@ -677,7 +678,9 @@ Result DeviceVK::Create(const DeviceCreationDesc& desc, const DeviceCreationVKDe
+     m_IsSupported.maintenance9 = Maintenance9Features.maintenance9;
+     m_IsSupported.maintenance10 = Maintenance10Features.maintenance10;
+     m_IsSupported.deviceAddress = features12.bufferDeviceAddress;
+-    m_IsSupported.dynamicRendering = features13.dynamicRendering;
++    m_IsSupported.dynamicRendering = m_MinorVersion >= 2 && features13.dynamicRendering;
++    m_IsSupported.synchronization2 = m_MinorVersion >= 2 && features13.synchronization2;
++    m_IsSupported.timelineSemaphore = m_MinorVersion >= 2 && features12.timelineSemaphore;
+     m_IsSupported.copyCommands2 = m_MinorVersion > 2 || IsExtensionSupported(VK_KHR_COPY_COMMANDS_2_EXTENSION_NAME, desiredDeviceExts);
+     m_IsSupported.swapChainMutableFormat = IsExtensionSupported(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME, desiredDeviceExts);
+     m_IsSupported.presentId = PresentIdFeatures.presentId;
+@@ -694,9 +697,6 @@ Result DeviceVK::Create(const DeviceCreationDesc& desc, const DeviceCreationVKDe
+ 
+     m_IsMemoryZeroInitializationEnabled = desc.enableMemoryZeroInitialization && ZeroInitializeDeviceMemoryFeatures.zeroInitializeDeviceMemory;
+ 
+-    // Check hard requirements
+-    NRI_RETURN_ON_FAILURE(this, features13.synchronization2, Result::UNSUPPORTED, "'synchronization2' is not supported");
+-
+     // Check soft requirement
+     if (!ExtendedDynamicStateFeatures.extendedDynamicState)
+         NRI_REPORT_INFO(this, "'extendedDynamicState' is not supported, using static vertex input stride and fixed viewport/scissor counts");
+@@ -1588,7 +1588,13 @@ Result DeviceVK::CreateInstance(bool enableGraphicsAPIValidation, const Vector<c
+     FilterInstanceLayers(layers);
+ 
+     VkApplicationInfo appInfo = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
+-    appInfo.apiVersion = VK_API_VERSION_1_4;
++    appInfo.apiVersion = VK_API_VERSION_1_1;
++    PFN_vkEnumerateInstanceVersion enumerateInstanceVersion =
++        (PFN_vkEnumerateInstanceVersion)m_VK.GetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion");
++    uint32_t loaderVersion = VK_API_VERSION_1_0;
++    if (enumerateInstanceVersion && enumerateInstanceVersion(&loaderVersion) == VK_SUCCESS &&
++        loaderVersion >= VK_API_VERSION_1_1)
++        appInfo.apiVersion = std::min(loaderVersion, VK_API_VERSION_1_2);
+ 
+     const VkValidationFeatureEnableEXT enabledValidationFeatures[] = {
+         VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT, // TODO: add VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT?
+@@ -1823,6 +1829,7 @@ Result DeviceVK::ResolveDispatchTable(const Vector<const char*>& desiredDeviceEx
+     GET_DEVICE_CORE_FUNC(CreateDescriptorSetLayout);
+     GET_DEVICE_CORE_FUNC(CreateShaderModule);
+     GET_DEVICE_CORE_FUNC(CreateFramebuffer);
++    GET_DEVICE_CORE_FUNC(CreateRenderPass);
+     GET_DEVICE_CORE_FUNC(CreateGraphicsPipelines);
+     GET_DEVICE_CORE_FUNC(CreateComputePipelines);
+     GET_DEVICE_CORE_FUNC(CreatePipelineCache);
+@@ -1848,6 +1855,7 @@ Result DeviceVK::ResolveDispatchTable(const Vector<const char*>& desiredDeviceEx
+     GET_DEVICE_CORE_FUNC(FreeCommandBuffers);
+     GET_DEVICE_CORE_FUNC(MapMemory);
+     GET_DEVICE_CORE_FUNC(FlushMappedMemoryRanges);
++    GET_DEVICE_CORE_FUNC(QueueSubmit);
+     GET_DEVICE_CORE_FUNC(QueueWaitIdle);
+     GET_DEVICE_CORE_FUNC(ResetCommandPool);
+     GET_DEVICE_CORE_FUNC(ResetDescriptorPool);
+@@ -1876,6 +1884,7 @@ Result DeviceVK::ResolveDispatchTable(const Vector<const char*>& desiredDeviceEx
+     GET_DEVICE_CORE_FUNC(CmdDrawIndexedIndirect);
+     GET_DEVICE_CORE_FUNC(CmdBeginQuery);
+     GET_DEVICE_CORE_FUNC(CmdEndQuery);
++    GET_DEVICE_CORE_FUNC(CmdWriteTimestamp);
+     GET_DEVICE_CORE_FUNC(CmdCopyQueryPoolResults);
+     GET_DEVICE_CORE_FUNC(CmdCopyBuffer);
+     GET_DEVICE_CORE_FUNC(CmdCopyImage);
+@@ -1886,6 +1895,7 @@ Result DeviceVK::ResolveDispatchTable(const Vector<const char*>& desiredDeviceEx
+     GET_DEVICE_CORE_FUNC(CmdFillBuffer);
+     GET_DEVICE_CORE_FUNC(CmdBeginRenderPass);
+     GET_DEVICE_CORE_FUNC(CmdEndRenderPass);
++    GET_DEVICE_CORE_FUNC(CmdPipelineBarrier);
+     GET_DEVICE_CORE_FUNC(EndCommandBuffer);
+ 
+     // v1.1
+@@ -1895,13 +1905,13 @@ Result DeviceVK::ResolveDispatchTable(const Vector<const char*>& desiredDeviceEx
+     GET_DEVICE_CORE_FUNC(GetImageMemoryRequirements2);
+ 
+     // v1.2
+-    GET_DEVICE_CORE_FUNC(CreateRenderPass2);
+-    GET_DEVICE_CORE_FUNC(GetSemaphoreCounterValue);
+-    GET_DEVICE_CORE_FUNC(WaitSemaphores);
+-    GET_DEVICE_CORE_FUNC(ResetQueryPool);
+-    GET_DEVICE_CORE_FUNC(GetBufferDeviceAddress);
+-    GET_DEVICE_CORE_FUNC(CmdDrawIndirectCount);
+-    GET_DEVICE_CORE_FUNC(CmdDrawIndexedIndirectCount);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(CreateRenderPass2);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(GetSemaphoreCounterValue);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(WaitSemaphores);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(ResetQueryPool);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(GetBufferDeviceAddress);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(CmdDrawIndirectCount);
++    GET_DEVICE_OPTIONAL_CORE_FUNC(CmdDrawIndexedIndirectCount);
+ 
+     // v1.3 or VK_KHR_synchronization2
+     GET_DEVICE_OPTIONAL_CORE_FUNC(QueueSubmit2);
+@@ -2205,10 +2215,94 @@ NRI_INLINE VkRenderPass DeviceVK::GetOrCreateRenderPass(const RenderPassDesc& de
+     }
+ 
+     VkRenderPass renderPass = VK_NULL_HANDLE;
+-    VkResult vkResult = m_VK.CreateRenderPass2(m_Device, &renderPassInfo, m_AllocationCallbackPtr, &renderPass);
++    VkResult vkResult = VK_SUCCESS;
++    if (m_MinorVersion >= 2 && m_VK.CreateRenderPass2 != nullptr)
++        vkResult = m_VK.CreateRenderPass2(m_Device, &renderPassInfo, m_AllocationCallbackPtr, &renderPass);
++    else {
++        if (desc.hasDepthResolve || desc.hasStencilResolve || desc.hasShadingRate) {
++            ReportMessage(Message::ERROR, Result::UNSUPPORTED, __FILE__, __LINE__,
++                          "Legacy Vulkan render passes do not support depth resolve or shading-rate attachments");
++            return VK_NULL_HANDLE;
++        }
++
++        Vector<VkAttachmentDescription> legacyAttachments(GetStdAllocator());
++        legacyAttachments.reserve(attachments.size());
++        for (const VkAttachmentDescription2& source : attachments) {
++            VkAttachmentDescription& target = legacyAttachments.emplace_back();
++            target.flags = source.flags;
++            target.format = source.format;
++            target.samples = source.samples;
++            target.loadOp = source.loadOp;
++            target.storeOp = source.storeOp;
++            target.stencilLoadOp = source.stencilLoadOp;
++            target.stencilStoreOp = source.stencilStoreOp;
++            target.initialLayout = source.initialLayout;
++            target.finalLayout = source.finalLayout;
++        }
++
++        const auto convertReferences = [&](const Vector<VkAttachmentReference2>& source,
++                                           Vector<VkAttachmentReference>& target) {
++            target.reserve(source.size());
++            for (const VkAttachmentReference2& reference : source) {
++                VkAttachmentReference& converted = target.emplace_back();
++                converted.attachment = reference.attachment;
++                converted.layout = reference.layout;
++            }
++        };
++        Vector<VkAttachmentReference> legacyColors(GetStdAllocator());
++        Vector<VkAttachmentReference> legacyColorResolves(GetStdAllocator());
++        Vector<VkAttachmentReference> legacyInputs(GetStdAllocator());
++        convertReferences(colors, legacyColors);
++        convertReferences(colorResolves, legacyColorResolves);
++        convertReferences(inputs, legacyInputs);
++
++        VkAttachmentReference legacyDepthStencil{};
++        legacyDepthStencil.attachment = depthStencil.attachment;
++        legacyDepthStencil.layout = depthStencil.layout;
++        VkSubpassDescription legacySubpass{};
++        legacySubpass.pipelineBindPoint = subpass.pipelineBindPoint;
++        legacySubpass.colorAttachmentCount = static_cast<uint32_t>(legacyColors.size());
++        legacySubpass.pColorAttachments = legacyColors.data();
++        legacySubpass.inputAttachmentCount = static_cast<uint32_t>(legacyInputs.size());
++        legacySubpass.pInputAttachments = legacyInputs.empty() ? nullptr : legacyInputs.data();
++        legacySubpass.pResolveAttachments = legacyColorResolves.empty() ? nullptr : legacyColorResolves.data();
++        legacySubpass.pDepthStencilAttachment = legacyDepthStencil.attachment == VK_ATTACHMENT_UNUSED
++            ? nullptr : &legacyDepthStencil;
++
++        VkSubpassDependency legacyDependencies[2] = {};
++        for (uint32_t i = 0; i < dependencyNum; i++) {
++            legacyDependencies[i].srcSubpass = dependencies[i].srcSubpass;
++            legacyDependencies[i].dstSubpass = dependencies[i].dstSubpass;
++            legacyDependencies[i].srcStageMask = dependencies[i].srcStageMask;
++            legacyDependencies[i].dstStageMask = dependencies[i].dstStageMask;
++            legacyDependencies[i].srcAccessMask = dependencies[i].srcAccessMask;
++            legacyDependencies[i].dstAccessMask = dependencies[i].dstAccessMask;
++            legacyDependencies[i].dependencyFlags = dependencies[i].dependencyFlags;
++        }
++
++        VkRenderPassMultiviewCreateInfo multiviewInfo{
++            VK_STRUCTURE_TYPE_RENDER_PASS_MULTIVIEW_CREATE_INFO};
++        const int32_t viewOffsets[2]{};
++        multiviewInfo.subpassCount = desc.viewMask ? 1U : 0U;
++        multiviewInfo.pViewMasks = desc.viewMask ? &desc.viewMask : nullptr;
++        multiviewInfo.dependencyCount = dependencyNum;
++        multiviewInfo.pViewOffsets = dependencyNum ? viewOffsets : nullptr;
++        multiviewInfo.correlationMaskCount = desc.viewMask ? 1U : 0U;
++        multiviewInfo.pCorrelationMasks = desc.viewMask ? &desc.viewMask : nullptr;
++
++        VkRenderPassCreateInfo legacyInfo{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
++        legacyInfo.pNext = desc.viewMask ? &multiviewInfo : nullptr;
++        legacyInfo.attachmentCount = static_cast<uint32_t>(legacyAttachments.size());
++        legacyInfo.pAttachments = legacyAttachments.data();
++        legacyInfo.subpassCount = 1;
++        legacyInfo.pSubpasses = &legacySubpass;
++        legacyInfo.dependencyCount = dependencyNum;
++        legacyInfo.pDependencies = dependencyNum ? legacyDependencies : nullptr;
++        vkResult = m_VK.CreateRenderPass(m_Device, &legacyInfo, m_AllocationCallbackPtr, &renderPass);
++    }
+     if (vkResult < 0) {
+         Result result = GetResultFromVkResult(vkResult);
+-        ReportMessage(Message::ERROR, result, __FILE__, __LINE__, "vkCreateRenderPass2(): failed, result = 0x%08X (%d)!", vkResult, vkResult);
++        ReportMessage(Message::ERROR, result, __FILE__, __LINE__, "Vulkan render pass creation failed, result = 0x%08X (%d)!", vkResult, vkResult);
+         return VK_NULL_HANDLE;
+     }
+ 
+diff --git a/Source/VK/DispatchTable.h b/Source/VK/DispatchTable.h
+index 5a4f2408..0344490e 100644
+--- a/Source/VK/DispatchTable.h
++++ b/Source/VK/DispatchTable.h
+@@ -74,7 +74,8 @@ struct DispatchTable {
+     VK_FUNC(CreatePipelineLayout);                        // + | +
+     VK_FUNC(CreateDescriptorSetLayout);                   // + | +
+     VK_FUNC(CreateShaderModule);                          // + | +
+-    VK_FUNC(CreateFramebuffer);                           // + | +
++        VK_FUNC(CreateFramebuffer);                           // + | +
++        VK_FUNC(CreateRenderPass);                           // + | +
+     VK_FUNC(CreateGraphicsPipelines);                     // + | +
+     VK_FUNC(CreateComputePipelines);                      // + | +
+     VK_FUNC(CreatePipelineCache);                         // + | +
+@@ -100,6 +101,7 @@ struct DispatchTable {
+     VK_FUNC(FreeCommandBuffers);                          // - | +
+     VK_FUNC(MapMemory);                                   // - | +
+     VK_FUNC(FlushMappedMemoryRanges);                     // + | +
++    VK_FUNC(QueueSubmit);                                 // - | +
+     VK_FUNC(QueueWaitIdle);                               // - | + may return "VK_ERROR_DEVICE_LOST"
+     VK_FUNC(ResetCommandPool);                            // - | +
+     VK_FUNC(ResetDescriptorPool);                         // - | +
+@@ -128,6 +130,7 @@ struct DispatchTable {
+     VK_FUNC(CmdDrawIndexedIndirect);                      // - | +
+     VK_FUNC(CmdBeginQuery);                               // - | +
+     VK_FUNC(CmdEndQuery);                                 // - | +
++    VK_FUNC(CmdWriteTimestamp);                           // - | +
+     VK_FUNC(CmdCopyQueryPoolResults);                     // - | +
+     VK_FUNC(CmdCopyBuffer);                               // - | +
+     VK_FUNC(CmdCopyImage);                                // - | +
+@@ -138,6 +141,7 @@ struct DispatchTable {
+     VK_FUNC(CmdFillBuffer);                               // - | +
+     VK_FUNC(CmdBeginRenderPass);                          // - | +
+     VK_FUNC(CmdEndRenderPass);                            // - | +
++    VK_FUNC(CmdPipelineBarrier);                          // - | +
+     VK_FUNC(EndCommandBuffer);                            // - | +
+                                                           // v1.1
+     VK_FUNC(BindBufferMemory2);                           // + | +
+diff --git a/Source/VK/FenceVK.hpp b/Source/VK/FenceVK.hpp
+index dde8a9ea..7be71090 100644
+--- a/Source/VK/FenceVK.hpp
++++ b/Source/VK/FenceVK.hpp
+@@ -8,12 +8,14 @@ FenceVK::~FenceVK() {
+ }
+ 
+ Result FenceVK::Create(uint64_t initialValue) {
+-    VkSemaphoreTypeCreateInfo semaphoreTypeCreateInfo = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
+-    semaphoreTypeCreateInfo.semaphoreType = initialValue == SWAPCHAIN_SEMAPHORE ? VK_SEMAPHORE_TYPE_BINARY : VK_SEMAPHORE_TYPE_TIMELINE;
+-    semaphoreTypeCreateInfo.initialValue = initialValue == SWAPCHAIN_SEMAPHORE ? 0 : initialValue;
+-
+     VkSemaphoreCreateInfo semaphoreCreateInfo = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+-    semaphoreCreateInfo.pNext = &semaphoreTypeCreateInfo;
++    VkSemaphoreTypeCreateInfo semaphoreTypeCreateInfo = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
++    if (m_Device.m_IsSupported.timelineSemaphore) {
++        semaphoreTypeCreateInfo.semaphoreType = initialValue == SWAPCHAIN_SEMAPHORE ? VK_SEMAPHORE_TYPE_BINARY : VK_SEMAPHORE_TYPE_TIMELINE;
++        semaphoreTypeCreateInfo.initialValue = initialValue == SWAPCHAIN_SEMAPHORE ? 0 : initialValue;
++        semaphoreCreateInfo.pNext = &semaphoreTypeCreateInfo;
++    } else if (initialValue != 0 && initialValue != SWAPCHAIN_SEMAPHORE)
++        return Result::UNSUPPORTED;
+ 
+     const auto& vk = m_Device.GetDispatchTable();
+     VkResult vkResult = vk.CreateSemaphore((VkDevice)m_Device, &semaphoreCreateInfo, m_Device.GetVkAllocationCallbacks(), &m_Handle);
+@@ -34,6 +36,9 @@ NRI_INLINE void FenceVK::SetDebugName(const char* name) {
+ }
+ 
+ NRI_INLINE uint64_t FenceVK::GetFenceValue() const {
++    if (!m_Device.m_IsSupported.timelineSemaphore)
++        return 0;
++
+     uint64_t value = 0;
+ 
+     const auto& vk = m_Device.GetDispatchTable();
+@@ -43,6 +48,13 @@ NRI_INLINE uint64_t FenceVK::GetFenceValue() const {
+ }
+ 
+ NRI_INLINE void FenceVK::Wait(uint64_t value) {
++    if (!m_Device.m_IsSupported.timelineSemaphore) {
++        if (value != 0) {
++            m_Device.WaitIdle();
++        }
++        return;
++    }
++
+     VkSemaphoreWaitInfo semaphoreWaitInfo = {VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+     semaphoreWaitInfo.semaphoreCount = 1;
+     semaphoreWaitInfo.pSemaphores = &m_Handle;
+diff --git a/Source/VK/QueryPoolVK.hpp b/Source/VK/QueryPoolVK.hpp
+index 892bf257..53b71f50 100644
+--- a/Source/VK/QueryPoolVK.hpp
++++ b/Source/VK/QueryPoolVK.hpp
+@@ -64,5 +64,6 @@ NRI_INLINE void QueryPoolVK::SetDebugName(const char* name) {
+ 
+ NRI_INLINE void QueryPoolVK::Reset(uint32_t offset, uint32_t num) {
+     const auto& vk = m_Device.GetDispatchTable();
+-    vk.ResetQueryPool(m_Device, m_Handle, offset, num);
++    if (vk.ResetQueryPool != nullptr)
++        vk.ResetQueryPool(m_Device, m_Handle, offset, num);
+ }
+diff --git a/Source/VK/QueueVK.hpp b/Source/VK/QueueVK.hpp
+index 318955a9..71d8c3ae 100644
+--- a/Source/VK/QueueVK.hpp
++++ b/Source/VK/QueueVK.hpp
+@@ -77,6 +77,69 @@ NRI_INLINE void QueueVK::GetCalibratedTimestamps(uint64_t& timestampGPU, uint64_
+ NRI_INLINE Result QueueVK::Submit(const QueueSubmitDesc& queueSubmitDesc) {
+     ExclusiveScope lock(m_Lock);
+ 
++    const auto& vk = m_Device.GetDispatchTable();
++    if (!m_Device.m_IsSupported.timelineSemaphore) {
++        for (uint32_t i = 0; i < queueSubmitDesc.waitFenceNum; i++)
++            NRI_RETURN_ON_FAILURE(&m_Device, queueSubmitDesc.waitFences[i].value == 0, Result::UNSUPPORTED,
++                                  "Non-zero fence values require timeline semaphores");
++        for (uint32_t i = 0; i < queueSubmitDesc.signalFenceNum; i++)
++            NRI_RETURN_ON_FAILURE(&m_Device, queueSubmitDesc.signalFences[i].value == 0, Result::UNSUPPORTED,
++                                  "Non-zero fence values require timeline semaphores");
++    }
++    if (!m_Device.m_IsSupported.synchronization2) {
++        Scratch<VkSemaphore> waitSemaphores = NRI_ALLOCATE_SCRATCH(m_Device, VkSemaphore, queueSubmitDesc.waitFenceNum);
++        Scratch<VkPipelineStageFlags> waitStages = NRI_ALLOCATE_SCRATCH(m_Device, VkPipelineStageFlags, queueSubmitDesc.waitFenceNum);
++        for (uint32_t i = 0; i < queueSubmitDesc.waitFenceNum; i++) {
++            waitSemaphores[i] = *(FenceVK*)queueSubmitDesc.waitFences[i].fence;
++            waitStages[i] = GetLegacyPipelineStageFlags(queueSubmitDesc.waitFences[i].stages);
++        }
++
++        Scratch<VkCommandBuffer> commandBuffers = NRI_ALLOCATE_SCRATCH(m_Device, VkCommandBuffer, queueSubmitDesc.commandBufferNum);
++        for (uint32_t i = 0; i < queueSubmitDesc.commandBufferNum; i++)
++            commandBuffers[i] = *(CommandBufferVK*)queueSubmitDesc.commandBuffers[i];
++
++        Scratch<VkSemaphore> signalSemaphores = NRI_ALLOCATE_SCRATCH(m_Device, VkSemaphore, queueSubmitDesc.signalFenceNum);
++        for (uint32_t i = 0; i < queueSubmitDesc.signalFenceNum; i++)
++            signalSemaphores[i] = *(FenceVK*)queueSubmitDesc.signalFences[i].fence;
++
++        Scratch<uint64_t> waitValues = NRI_ALLOCATE_SCRATCH(m_Device, uint64_t, queueSubmitDesc.waitFenceNum);
++        Scratch<uint64_t> signalValues = NRI_ALLOCATE_SCRATCH(m_Device, uint64_t, queueSubmitDesc.signalFenceNum);
++        for (uint32_t i = 0; i < queueSubmitDesc.waitFenceNum; i++)
++            waitValues[i] = queueSubmitDesc.waitFences[i].value;
++        for (uint32_t i = 0; i < queueSubmitDesc.signalFenceNum; i++)
++            signalValues[i] = queueSubmitDesc.signalFences[i].value;
++
++        VkTimelineSemaphoreSubmitInfo timelineInfo = {VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
++        timelineInfo.waitSemaphoreValueCount = queueSubmitDesc.waitFenceNum;
++        timelineInfo.pWaitSemaphoreValues = waitValues;
++        timelineInfo.signalSemaphoreValueCount = queueSubmitDesc.signalFenceNum;
++        timelineInfo.pSignalSemaphoreValues = signalValues;
++
++        VkLatencySubmissionPresentIdNV presentId = {VK_STRUCTURE_TYPE_LATENCY_SUBMISSION_PRESENT_ID_NV};
++        const bool hasPresentId = queueSubmitDesc.swapChain && m_Device.m_IsSupported.presentId;
++        if (hasPresentId)
++            presentId.presentID = ((SwapChainVK*)queueSubmitDesc.swapChain)->GetPresentId();
++
++        VkSubmitInfo submitInfo = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
++        if (m_Device.m_IsSupported.timelineSemaphore)
++            submitInfo.pNext = &timelineInfo;
++        if (hasPresentId) {
++            presentId.pNext = submitInfo.pNext;
++            submitInfo.pNext = &presentId;
++        }
++        submitInfo.waitSemaphoreCount = queueSubmitDesc.waitFenceNum;
++        submitInfo.pWaitSemaphores = waitSemaphores;
++        submitInfo.pWaitDstStageMask = waitStages;
++        submitInfo.commandBufferCount = queueSubmitDesc.commandBufferNum;
++        submitInfo.pCommandBuffers = commandBuffers;
++        submitInfo.signalSemaphoreCount = queueSubmitDesc.signalFenceNum;
++        submitInfo.pSignalSemaphores = signalSemaphores;
++
++        VkResult vkResult = vk.QueueSubmit(m_Handle, 1, &submitInfo, VK_NULL_HANDLE);
++        NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "QueueSubmit");
++        return Result::SUCCESS;
++    }
++
+     Scratch<VkSemaphoreSubmitInfo> waitSemaphores = NRI_ALLOCATE_SCRATCH(m_Device, VkSemaphoreSubmitInfo, queueSubmitDesc.waitFenceNum);
+     for (uint32_t i = 0; i < queueSubmitDesc.waitFenceNum; i++) {
+         waitSemaphores[i] = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
+@@ -113,7 +176,6 @@ NRI_INLINE Result QueueVK::Submit(const QueueSubmitDesc& queueSubmitDesc) {
+         submitInfo.pNext = &presentId;
+     }
+ 
+-    const auto& vk = m_Device.GetDispatchTable();
+     VkResult vkResult = vk.QueueSubmit2(m_Handle, 1, &submitInfo, VK_NULL_HANDLE);
+     NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "QueueSubmit2");
+ 

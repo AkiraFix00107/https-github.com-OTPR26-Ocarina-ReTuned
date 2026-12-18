@@ -38,8 +38,9 @@ public final class TextureFolder {
   try{activity.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){busy=false;status="Could not keep folder permission: "+message(e);return;}
   status="Finding textures in all subfolders...";
   new Thread(()->{
-   File index=new File(new File(activity.getFilesDir(),"retuned-texture-links"),UUID.randomUUID().toString());
+   File index=null;
    try{
+    index=new File(new File(PreparedGameStorage.root(activity),"retuned-texture-links"),UUID.randomUUID().toString());
     if(!index.mkdirs())throw new IOException("Cannot create texture index");
     Map<String,String> found=new HashMap<>();Set<String> visited=new HashSet<>();
     ArrayDeque<String[]> queue=new ArrayDeque<>();queue.add(new String[]{DocumentsContract.getTreeDocumentId(tree),"","0"});
@@ -72,7 +73,7 @@ public final class TextureFolder {
     documents.putAll(found);preferences.edit().putString("index",index.getAbsolutePath()).putString("tree",tree.toString()).apply();
     synchronized(this){selection=index.getAbsolutePath();}
     status=images+" texture images found. Source files stay in your selected folder.";
-   }catch(Exception e){status="Could not use texture folder: "+message(e)+". Existing textures are unchanged.";delete(index);}
+   }catch(Exception e){status="Could not use texture folder: "+message(e)+". Existing textures are unchanged.";if(index!=null)delete(index);}
    finally{busy=false;}
   },"texture-folder-index").start();
  }
@@ -88,7 +89,7 @@ public final class TextureFolder {
   for(Iterator<String> keys=links.keys();keys.hasNext();){String path=keys.next();documents.put(path,links.getString(path));}
  }
  private void updateStartupConfig(String path)throws Exception{
-  File config=new File(activity.getExternalFilesDir(null),"config/native-game.json");if(!config.isFile())return;
+  File config=new File(PreparedGameStorage.root(activity),"config/native-game.json");if(!config.isFile())return;
   JSONObject root=new JSONObject(new String(java.nio.file.Files.readAllBytes(config.toPath()),java.nio.charset.StandardCharsets.UTF_8));
   JSONObject packs=root.optJSONObject("TexturePacks");if(packs==null){packs=new JSONObject();root.put("TexturePacks",packs);}
   JSONObject azahar=packs.optJSONObject("Azahar");if(azahar==null){azahar=new JSONObject();packs.put("Azahar",azahar);}

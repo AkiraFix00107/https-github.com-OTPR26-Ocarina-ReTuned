@@ -21,8 +21,8 @@ public final class PreparationProgress {
     }
     static String step(String stage) {
         int index = index(stage);
-        return index < 0 ? ("complete".equals(stage) ? "Preparation complete" : "")
-            : "Step " + (index + 1) + " of " + STAGES.length;
+        return index < 0 ? ("complete".equals(stage) ? "Preparación completada" : "")
+            : "Paso " + (index + 1) + " de " + STAGES.length;
     }
     static long remaining(long elapsed, long completed, long total, long previousDuration) {
         if (total > 0 && completed >= total) return 0;
@@ -33,13 +33,13 @@ public final class PreparationProgress {
     }
     static String duration(long millis) {
         long seconds = Math.max(0, millis / 1000);
-        return seconds < 60 ? seconds + " sec" : (seconds / 60) + " min " + (seconds % 60) + " sec";
+        return seconds < 60 ? seconds + " s" : (seconds / 60) + " min " + (seconds % 60) + " s";
     }
     static String estimate(long millis) {
-        if (millis < 0) return "Calculating time estimate…";
-        if (millis < 60000) return "About a minute or less left in this step";
+        if (millis < 0) return "Calculando el tiempo restante…";
+        if (millis < 60000) return "Queda aproximadamente un minuto o menos en esta fase";
         long low = Math.max(1, Math.round(millis * .8 / 60000));
         long high = Math.max(low + 1, Math.round(millis * 1.25 / 60000));
-        return "About " + low + "–" + high + " min left in this step";
+        return "Quedan aproximadamente " + low + "–" + high + " min en esta fase";
     }
 }

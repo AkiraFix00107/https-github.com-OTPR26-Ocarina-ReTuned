@@ -4,8 +4,8 @@
     const float f=ImGui::GetFontSize();
     const float width=std::min(ImGui::GetContentRegionAvail().x,f*36);
     if(ImGui::BeginTable("##BindingRows",2,ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_NoSavedSettings,ImVec2(width,0))) {
-      ImGui::TableSetupColumn("Action",ImGuiTableColumnFlags_WidthStretch,1.0f);
-      ImGui::TableSetupColumn("Binding",ImGuiTableColumnFlags_WidthStretch,1.25f);
+      ImGui::TableSetupColumn("Acción",ImGuiTableColumnFlags_WidthStretch,1.0f);
+      ImGui::TableSetupColumn("Asignación",ImGuiTableColumnFlags_WidthStretch,1.25f);
       for(size_t index=group.First;index<group.End;++index) {
         if(!ControlWidgets::Contains(kActionLabels[index],mActionFilter.data()))continue;
         auto& binding=mControlDraft.Bindings[index];
@@ -25,10 +25,10 @@
           else binding.Gamepad=NativeGamepadButton::None;
           MarkCustom(mControlDraft,mControlDirty);
         }
-        if(ImGui::IsItemHovered())ImGui::SetTooltip("Clear this binding");
+        if(ImGui::IsItemHovered())ImGui::SetTooltip("Borrar esta asignación");
         if(mBindingDevice==BindingDevice::Keyboard) {
           const auto alternate=ControlWidgets::DisplayName(NativeKeyboardKeyName(binding.KeyboardSecondary));
-          if(ImGui::SmallButton(("Alternate: "+alternate+"##Alt").c_str()))BeginBindingCapture(index,BindingSlot::Alternate);
+          if(ImGui::SmallButton(("Alternativa: "+alternate+"##Alt").c_str()))BeginBindingCapture(index,BindingSlot::Alternate);
         }
         ImGui::PopID();
       }

@@ -31,6 +31,9 @@ jobs:
           path: sdl
           sparse-checkout: android-project/app/src/main/java
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
       - name: Verify host provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,6 +55,77 @@ jobs:
           run-id: ${{ inputs.host_run }}
           name: Ocarina-ReTuned-Native-Android-arm64-${{ inputs.host_revision }}
           path: host
+      - name: Download official ROM preparation inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/official-release"
+          gh release download v0.9.2 --repo OTPR26/Ocarina-ReTuned \
+            --pattern "Ocarina-ReTuned-0.9.2-Android-arm64.apk" \
+            --dir "$RUNNER_TEMP/official-release"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import zipfile
+
+          app = Path('engine/ports/android/app/src/main')
+          release_dir = Path(os.environ['RUNNER_TEMP']) / 'official-release'
+          payload = {
+              'assets/retuned/preparation-kit.zip':
+                  app / 'assets/retuned/preparation-kit.zip',
+              'assets/retuned/preparation-kit.json':
+                  app / 'assets/retuned/preparation-kit.json',
+              'lib/arm64-v8a/libretuned_clang.so':
+                  app / 'jniLibs/arm64-v8a/libretuned_clang.so',
+              'lib/arm64-v8a/libretuned_lld.so':
+                  app / 'jniLibs/arm64-v8a/libretuned_lld.so',
+              'lib/arm64-v8a/libcapstone.so':
+                  app / 'jniLibs/arm64-v8a/libcapstone.so',
+          }
+          candidates = []
+          for apk_path in sorted(release_dir.glob('*.apk')):
+              with zipfile.ZipFile(apk_path) as apk:
+                  names = apk.namelist()
+                  if (all(names.count(name) == 1 for name in payload) and
+                          names.count('assets/chaquopy/app.imy') == 1 and
+                          names.count('assets/chaquopy/build.json') == 1):
+                      candidates.append(apk_path)
+          if len(candidates) != 1:
+              raise SystemExit(
+                  'Expected exactly one official release APK containing each '
+                  'required preparation input and Chaquopy runtime; found: '
+                  + ', '.join(str(path) for path in candidates))
+
+          with zipfile.ZipFile(candidates[0]) as apk:
+              build = json.loads(apk.read('assets/chaquopy/build.json'))
+              if build.get('python_version') != '3.13':
+                  raise SystemExit('Official Capstone bytecode is not for Python 3.13.')
+              for source, target in payload.items():
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(apk.read(source))
+          print(f'Extracted only the authorized preparation inputs from {candidates[0].name}.')
+          PY
+      - name: Require authorized ROM preparation inputs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          app = Path('engine/ports/android/app/src/main')
+          required = (
+              app / 'assets/retuned/preparation-kit.json',
+              app / 'assets/retuned/preparation-kit.zip',
+              app / 'jniLibs/arm64-v8a/libretuned_clang.so',
+              app / 'jniLibs/arm64-v8a/libretuned_lld.so',
+              app / 'jniLibs/arm64-v8a/libcapstone.so',
+          )
+          missing = [str(path) for path in required if not path.is_file()]
+          if missing:
+              raise SystemExit(
+                  'Cannot create an installable ROM-preparation APK. The neutral host '
+                  'artifact and official release APK do not provide these authorized '
+                  'preparation inputs: '
+                  + ', '.join(missing))
+          PY
       - name: Prepare neutral APK
         run: |
           python - <<'PY'
@@ -59,7 +133,8 @@ jobs:
           with tarfile.open('host/Ocarina-ReTuned-Native-Android-arm64.tar.gz') as t:
               t.extractall('stage', filter='data')
           PY
-          python tools/native/prepare_android_app.py engine
+          python tools/native/prepare_android_app.py engine \
+            --preparation-native-stage stage/Ocarina-ReTuned-Native-Android
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -72,16 +147,186 @@ jobs:
           gradle -p engine/ports/android :app:assembleRelease \
             -PtriaevumSdlSource="$GITHUB_WORKSPACE/sdl" \
             -PtriaevumNativeStage="$GITHUB_WORKSPACE/stage/Ocarina-ReTuned-Native-Android"
-          python tools/native/android_runtime.py engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          built_apk=engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          python tools/native/inject_android_capstone.py \
+            --official-apk "$RUNNER_TEMP/official-release/Ocarina-ReTuned-0.9.2-Android-arm64.apk" \
+            --built-apk "$built_apk" \
+            --output-apk "$RUNNER_TEMP/app-release-capstone-unsigned.apk"
+          mv "$RUNNER_TEMP/app-release-capstone-unsigned.apk" "$built_apk"
+          python tools/native/android_runtime.py "$built_apk"
           mkdir -p artifacts
           cp engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk
           python - <<'PY'
-          import zipfile
+          import hashlib, importlib.util, io, json, zipfile
           p = 'artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk'
-          with zipfile.ZipFile(p) as z:
-              assert not any('title_aot' in n for n in z.namelist()), 'Title code in public APK'
-              assert not any(n.lower().endswith(('.cci','.3ds','.cia','.romfs','.zobj','.pak')) for n in z.namelist())
+          with zipfile.ZipFile(p) as apk:
+              names = set(apk.namelist())
+              required = {
+                  'assets/retuned/preparation-kit.json',
+                  'assets/retuned/preparation-kit.zip',
+                  'assets/chaquopy/app.imy',
+                  'lib/arm64-v8a/libretuned_clang.so',
+                  'lib/arm64-v8a/libretuned_lld.so',
+                  'lib/arm64-v8a/libcapstone.so',
+                  'lib/arm64-v8a/libc++_shared.so',
+              }
+              missing = sorted(required - names)
+              if missing:
+                  raise SystemExit(
+                      'Refusing to sign an APK without the complete ROM preparation '
+                      'payload. Missing: ' + ', '.join(missing) +
+                      '. The official release APK must provide the authorized '
+                      'preparation inputs.')
+              with zipfile.ZipFile(io.BytesIO(apk.read('assets/chaquopy/app.imy'))) as modules:
+                  module_names = set(modules.namelist())
+                  capstone_required = {
+                      'capstone/__init__.pyc',
+                      'capstone/arm.pyc',
+                      'capstone/arm_const.pyc',
+                      'capstone/arm64.pyc',
+                      'capstone/arm64_const.pyc',
+                  }
+                  if not capstone_required <= module_names:
+                      raise SystemExit('Refusing to sign an APK without the Capstone Python package.')
+                  if any(modules.read(name)[:4] != importlib.util.MAGIC_NUMBER
+                         for name in capstone_required):
+                      raise SystemExit('Refusing to sign an APK with incompatible Capstone bytecode.')
+              metadata = json.loads(apk.read('assets/retuned/preparation-kit.json'))
+              bundle = apk.read('assets/retuned/preparation-kit.zip')
+          if metadata.get('format') != 'retuned_preparation_asset_v1':
+              raise SystemExit('Unsupported ROM preparation manifest.')
+          if metadata.get('sha256') != hashlib.sha256(bundle).hexdigest():
+              raise SystemExit('ROM preparation kit checksum does not match its manifest.')
+          if not isinstance(metadata.get('preparation_identity'), str) or \
+                  len(metadata['preparation_identity']) != 64 or \
+                  any(c not in '0123456789abcdef' for c in metadata['preparation_identity']):
+              raise SystemExit('ROM preparation kit has no stamped identity.')
+          with zipfile.ZipFile(io.BytesIO(bundle)) as tools:
+              tool_names = tools.namelist()
+              if len(tool_names) != len(set(tool_names)):
+                  raise SystemExit('ROM preparation kit contains duplicate paths.')
+              required_tools = {
+                  'hud.elf', 'hud.ips', 'native-ui.zip', 'sdk/sdk.json',
+                  'engine/preparation-runtime.json',
+                  'engine/tools/triaevum_release/ctr_rom.py',
+                  'project/tools/native/android/rom_preparation.py',
+                  'project/tools/native/android/retuned_setup_entry.py',
+                  'project/tools/native/preparation_cache.py',
+                  'project/tools/native/prepare_inputs.py',
+                  'project/tools/native/prepare_ui_assets.py',
+                  'project/tools/native/native_ui_resources.json',
+                  'project/tools/native/prepare_lower_equipment_art.py',
+                  'project/tools/native/prepare_open_font.py',
+                  'project/tools/native/generate_title_sources.py',
+                  'project/tools/native/region_inputs.py',
+                  'project/tools/native/rom_setup.py',
+                  'project/tools/reframed/prepare_native_image.py',
+                  'project/src/retuned/native_inputs.py',
+                  'project/resources/native-inputs.json',
+                  'project/resources/fonts/ReTunedDialogue-Styles.json',
+                  'project/resources/fonts/LICENSE.txt',
+              }
+              missing_tools = sorted(required_tools - set(tool_names))
+              if missing_tools:
+                  raise SystemExit('ROM preparation kit is incomplete: ' + ', '.join(missing_tools))
+              if sum(entry.file_size for entry in tools.infolist()) != metadata.get('unpacked_bytes'):
+                  raise SystemExit('ROM preparation kit size does not match its manifest.')
+              runtime = json.loads(tools.read('engine/preparation-runtime.json'))
+              if (runtime.get('format') != 'retuned_preparation_runtime_v1' or
+                      runtime.get('source_revision') != '17218b0cfdb944645bb5cde5249f313dca7e53ce' or
+                      not isinstance(runtime.get('files'), dict) or not runtime['files']):
+                  raise SystemExit('ROM preparation runtime manifest is invalid.')
+              for name, expected in runtime['files'].items():
+                  if (not isinstance(name, str) or not isinstance(expected, str) or
+                          len(expected) != 64 or any(c not in '0123456789abcdef' for c in expected) or
+                          'engine/' + name not in tool_names or
+                          hashlib.sha256(tools.read('engine/' + name)).hexdigest() != expected):
+                      raise SystemExit('ROM preparation runtime is incomplete or has a checksum mismatch.')
+              sdk = json.loads(tools.read('sdk/sdk.json'))
+              sdk_files = sdk.get('files')
+              if (sdk.get('format') != 'retuned_android_title_sdk_v1' or
+                      not isinstance(sdk_files, dict) or not sdk_files):
+                  raise SystemExit('Android preparation SDK manifest is invalid.')
+              for name, expected in sdk_files.items():
+                  path = 'sdk/' + name
+                  if (not isinstance(name, str) or not isinstance(expected, str) or
+                          len(expected) != 64 or any(c not in '0123456789abcdef' for c in expected) or
+                          path not in tool_names or
+                          hashlib.sha256(tools.read(path)).hexdigest() != expected):
+                      raise SystemExit('Android preparation SDK is incomplete or has a checksum mismatch.')
+              pins = json.loads(tools.read('project/resources/native-inputs.json'))
+              if (pins.get('source_revision') != runtime['source_revision'] or
+                      pins.get('extractor_sha256') != hashlib.sha256(
+                          tools.read('engine/tools/triaevum_release/ctr_rom.py')).hexdigest()):
+                  raise SystemExit('ROM extractor does not match the pinned input catalog.')
+              fonts = json.loads(tools.read(
+                  'project/resources/fonts/ReTunedDialogue-Styles.json'))
+              if set(fonts.get('styles', {})) != {'regular', 'bold'}:
+                  raise SystemExit('Bundled dialogue font manifest is incomplete.')
+              for style in fonts['styles'].values():
+                  for field in ('native', 'coverage'):
+                      asset = style.get(field, {})
+                      name, expected = asset.get('file'), asset.get('sha256')
+                      path = 'project/resources/fonts/' + name if isinstance(name, str) else ''
+                      if (not path or path not in tool_names or
+                              not isinstance(expected, str) or len(expected) != 64 or
+                              any(c not in '0123456789abcdef' for c in expected) or
+                              hashlib.sha256(tools.read(path)).hexdigest() != expected):
+                          raise SystemExit('Bundled dialogue fonts are incomplete or have a checksum mismatch.')
+              ui_contract = json.loads(tools.read(
+                  'project/tools/native/native_ui_resources.json'))
+              expected_ui = {'romfs/' + name: value
+                             for name, value in ui_contract['resources'].items()}
+              expected_ui.update(ui_contract['notices'])
+              with zipfile.ZipFile(io.BytesIO(tools.read('native-ui.zip'))) as ui:
+                  if set(ui.namelist()) != set(expected_ui):
+                      raise SystemExit('Bundled native UI resources are incomplete.')
+                  for name, expected in expected_ui.items():
+                      contents = ui.read(name)
+                      if (len(contents) != expected['bytes'] or
+                              hashlib.sha256(contents).hexdigest() != expected['sha256']):
+                          raise SystemExit('Bundled native UI resources failed integrity checks.')
+          with zipfile.ZipFile(p) as apk:
+              names = set(apk.namelist())
+              assert not any('title_aot' in n for n in names), 'Title code in public APK'
+              assert not any(n.lower().endswith(('.cci','.3ds','.cia','.romfs','.zobj','.pak')) for n in names)
           PY
+      - name: Sign installable prototype
+        env:
+          ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_DEBUG_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64" || {
+            echo "Configure the persistent Android signing keystore GitHub secrets." >&2
+            exit 1
+          }
+          test -n "$ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD" || {
+            echo "Configure ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD." >&2
+            exit 1
+          }
+          test -n "$ANDROID_RELEASE_DEBUG_KEY_PASSWORD" || {
+            echo "Configure ANDROID_RELEASE_DEBUG_KEY_PASSWORD." >&2
+            exit 1
+          }
+          keystore=/tmp/keystore.jks
+          printf '%s' "$ANDROID_RELEASE_DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$keystore"
+          chmod 600 "$keystore"
+          keytool -list -keystore "$keystore" \
+            -storepass "$ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD" \
+            -alias android-release-debug >/dev/null
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          "$apksigner" sign \
+            --ks "$keystore" \
+            --ks-key-alias android-release-debug \
+            --ks-pass env:ANDROID_RELEASE_DEBUG_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_RELEASE_DEBUG_KEY_PASSWORD \
+            --out artifacts/app-release-signed.apk \
+            artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk
+          "$apksigner" verify --verbose artifacts/app-release-signed.apk
+          rm -f -- artifacts/Ocarina-ReTuned-Native-Android-arm64-unsigned.apk \
+            engine/ports/android/app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@v7
         with:
           name: Ocarina-ReTuned-Native-Android-APK-${{ github.sha }}

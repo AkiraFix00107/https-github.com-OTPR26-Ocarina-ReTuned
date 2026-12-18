@@ -24,30 +24,30 @@ inline void SaveRandomizerPreferences() {
     config->Save();
 }
 inline void DrawRandomizerRules() {
-    ImGui::TextUnformatted("Original adventure");
-    ImGui::TextWrapped("Glitchless logic. Start as child Link. Original dungeons and entrances. Songs and shops stay unchanged. Keys stay in their own dungeons.");
+    ImGui::TextUnformatted("Aventura original");
+    ImGui::TextWrapped("Lógica sin glitches. Empieza como Link niño. Mazmorras y entradas originales. Las canciones y tiendas no cambian. Las llaves permanecen en sus mazmorras.");
 }
 inline void DrawRandomizerSettings() {
     LoadRandomizerPreferences();
     auto& menu = RandomizerMenu;
     if (!menu.Available()) {
-        ImGui::TextWrapped("Randomizer is not available in this prepared game.");
+        ImGui::TextWrapped("El aleatorizador no está disponible en este juego preparado.");
         return;
     }
-    ImGui::SeparatorText("Next randomizer game");
-    ImGui::TextWrapped("These settings apply only when creating an empty randomizer slot.");
+    ImGui::SeparatorText("Próxima partida aleatoria");
+    ImGui::TextWrapped("Estos ajustes solo se aplican al crear una partida aleatoria nueva.");
     ImGui::BeginDisabled(menu.Busy || menu.TransferBusy);
-    ImGui::InputText("Seed", menu.SeedInput.data(), menu.SeedInput.size());
+    ImGui::InputText("Semilla", menu.SeedInput.data(), menu.SeedInput.size());
     if (ImGui::IsItemDeactivatedAfterEdit()) SaveRandomizerPreferences();
     ImGui::EndDisabled();
-    ImGui::TextDisabled("Leave blank for a new seed.");
-    ImGui::SeparatorText("Rules");
+    ImGui::TextDisabled("Déjalo en blanco para generar una semilla nueva.");
+    ImGui::SeparatorText("Reglas");
     DrawRandomizerRules();
     if (menu.ActiveSlot >= 0) {
-        ImGui::SeparatorText("Current game");
-        ImGui::Text("Randomizer slot %d", menu.ActiveSlot + 1);
-        ImGui::TextWrapped("Seed: %s", menu.ActiveSeed.c_str());
-        ImGui::TextDisabled("This run keeps the rules it was created with.");
+        ImGui::SeparatorText("Partida actual");
+        ImGui::Text("Espacio aleatorio %d", menu.ActiveSlot + 1);
+        ImGui::TextWrapped("Semilla: %s", menu.ActiveSeed.c_str());
+        ImGui::TextDisabled("Esta partida conserva las reglas con las que se creó.");
     }
     if (!menu.Status.empty()) ImGui::TextWrapped("%s", menu.Status.c_str());
     if (!menu.TransferStatus.empty()) ImGui::TextWrapped("%s", menu.TransferStatus.c_str());
@@ -56,29 +56,29 @@ inline void DrawRandomizerSlots(float inset) {
     auto& menu = RandomizerMenu;
     if (!menu.SlotsVisible || !menu.Available()) return;
     if (ImGui::BeginChild("Randomizer games", {-inset, -ImGui::GetFontSize()*2-inset}, ImGuiChildFlags_NavFlattened)) {
-        ImGui::SeparatorText("Randomizer");
+        ImGui::SeparatorText("Aleatorizador");
         for (unsigned i = 0; i < menu.Slots.size(); ++i) {
             const auto& slot = menu.Slots[i];
             ImGui::PushID(static_cast<int>(i));
             ImGui::Separator();
-            ImGui::Text("Slot %u", i + 1);
+            ImGui::Text("Espacio %u", i + 1);
             if (slot.Status == RandomizerSlotStatus::Empty) {
                 ImGui::BeginDisabled(!menu.CanCreate(i, StartupVisible));
                 if(menu.FocusSlots) {ImGui::SetKeyboardFocusHere();menu.FocusSlots=false;}
-                if (ImGui::Button("New randomized game")) menu.Create(i, menu.SeedInput.data());
+                if (ImGui::Button("Nueva partida aleatoria")) menu.Create(i, menu.SeedInput.data());
                 if(menu.ChooseImport) {
                     ImGui::SameLine();
-                    if(ImGui::Button("Import run"))menu.ChooseImport(i);
+                    if(ImGui::Button("Importar partida"))menu.ChooseImport(i);
                 }
                 ImGui::EndDisabled();
             } else if (slot.Status == RandomizerSlotStatus::Ready) {
                 ImGui::TextWrapped("Seed: %s", slot.Seed.c_str());
                 ImGui::BeginDisabled(!menu.CanStart(i, StartupVisible));
                 if(menu.FocusSlots) {ImGui::SetKeyboardFocusHere();menu.FocusSlots=false;}
-                if (ImGui::Button("Continue")) menu.Start(i);
+                if (ImGui::Button("Continuar")) menu.Start(i);
                 if(menu.ChooseExport) {
                     ImGui::SameLine();
-                    if(ImGui::Button("Export run"))menu.ChooseExport(i);
+                    if(ImGui::Button("Exportar partida"))menu.ChooseExport(i);
                 }
                 ImGui::EndDisabled();
             } else ImGui::TextWrapped("%s", slot.Message.c_str());
@@ -88,14 +88,14 @@ inline void DrawRandomizerSlots(float inset) {
     if (!menu.TransferStatus.empty()) ImGui::TextWrapped("%s", menu.TransferStatus.c_str());
         ImGui::Separator();
         ImGui::BeginDisabled(menu.Busy || menu.TransferBusy);
-        if (ImGui::Button("Randomizer settings")) {
+        if (ImGui::Button("Ajustes del aleatorizador")) {
             RequestedSettingsPage = static_cast<int>(SettingsPage::Randomizer);
             menu.SlotsVisible = false;
             Fast::Oot3d::RequestUnifiedSettings();
 
         }
         ImGui::SameLine();
-        if (ImGui::Button("Back") || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+        if (ImGui::Button("Volver") || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
             ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) menu.SlotsVisible = false;
         ImGui::EndDisabled();
     }

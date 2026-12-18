@@ -24,21 +24,21 @@
             ImGui::GetStyle().WindowPadding.x=std::max(ImGui::GetStyle().WindowPadding.x,40.f*scale);
         }
         constexpr auto flags=ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoDocking;
-        if(ImGui::Begin("Ocarina ReTuned / Settings",nullptr,flags)) {
+        if(ImGui::Begin("Ocarina ReTuned / Ajustes",nullptr,flags)) {
             ImGui::SetWindowFontScale(1.0f);
             ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark),"Ocarina ReTuned");
-            ImGui::SameLine();ImGui::TextUnformatted(" / Settings");
+            ImGui::SameLine();ImGui::TextUnformatted(" / Ajustes");
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(),ImGui::GetWindowWidth()-ImGui::GetFontSize()*8));
-            if(ImGui::Button(RetunedFrontend::StartupVisible?"Back":"Resume",ImVec2(ImGui::GetFontSize()*6,0)))SetVisibility(false);
+            if(ImGui::Button(RetunedFrontend::StartupVisible?"Volver":"Reanudar",ImVec2(ImGui::GetFontSize()*6,0)))SetVisibility(false);
 #ifdef __APPLE__
-            if(RetunedFrontend::TelevisionPlatform())ImGui::TextDisabled("Remote Back / B: categories, then close. View / Minus or L3 + R3: settings.");
-            else if(!RetunedFrontend::TouchPlatform())ImGui::TextDisabled("Select / View / Minus or L3 + R3: settings");
+            if(RetunedFrontend::TelevisionPlatform())ImGui::TextDisabled("Atrás / B: categorías y después cerrar. Vista / Menos o L3 + R3: ajustes.");
+            else if(!RetunedFrontend::TouchPlatform())ImGui::TextDisabled("Select / Vista / Menos o L3 + R3: ajustes.");
 #else
-            if(!RetunedFrontend::TouchPlatform())ImGui::TextDisabled("Control + comma: settings");
+            if(!RetunedFrontend::TouchPlatform())ImGui::TextDisabled("Control + coma: ajustes.");
 #endif
             ImGui::Separator();
             ImGui::BeginChild("##UnifiedContents",ImVec2(0,-ImGui::GetFontSize()*2.2f));mPanel.Draw();ImGui::EndChild();
-            ImGui::Spacing();ImGui::TextDisabled(RetunedFrontend::TelevisionPlatform()?"Directions: move. Right / Click / A: enter page. Left / Back / B: categories. Back / B again: close.":"Settings save automatically. Tap an option or use your controller.");
+            ImGui::Spacing();ImGui::TextDisabled(RetunedFrontend::TelevisionPlatform()?"Direcciones: moverse. Derecha / clic / A: abrir página. Izquierda / Atrás / B: categorías. Atrás / B de nuevo: cerrar.":"Los ajustes se guardan automáticamente. Toca una opción o usa el mando.");
         }
         ImGui::End();ImGui::GetStyle()=previous;ImGui::GetIO().FontGlobalScale=previousFontScale;ImGui::PopFont();
         RetunedFrontend::SettingsNav.End();

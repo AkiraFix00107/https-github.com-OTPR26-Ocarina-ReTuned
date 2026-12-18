@@ -34,6 +34,8 @@ public class RomSetupActivity extends Activity {
     private boolean busy, registered, starting, ignorePreviousStatus, driverChecked;
     private TextView driverStatus;
     private boolean requiredUpdate, automaticUpdate, pendingAutomaticUpdate, handingOff;
+    private boolean storageMigrationRunning, storageMigrationComplete;
+    private Button retryStorage;
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             try { latestProgress = new JSONObject(intent.getStringExtra("progress")); }
@@ -43,23 +45,25 @@ public class RomSetupActivity extends Activity {
     };
 
     static boolean ready(Context context) {
-        File root = context.getExternalFilesDir(null);
-        if (root == null) return false;
         try {
+            File root = PreparedGameStorage.root(context);
             JSONObject profile = new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(root, "native-launch.json").toPath()), StandardCharsets.UTF_8));
             JSONArray args = profile.getJSONArray("arguments");
             File manifest = null, module = null;
             for (int index = 0; index + 1 < args.length(); ++index) {
-                if ("--a32-process-manifest".equals(args.getString(index))) manifest = new File(args.getString(index + 1));
-                if ("--title-plugin".equals(args.getString(index))) module = new File(args.getString(index + 1));
+                if ("--a32-process-manifest".equals(args.getString(index)))
+                    manifest = PreparedGameStorage.processManifest(context, args.getString(index + 1));
+                if ("--title-plugin".equals(args.getString(index)))
+                    module = PreparedGameStorage.rebaseManagedFile(context, new File(args.getString(index + 1)));
             }
-            if (module == null) module = new File(context.getFilesDir(), "native/triaevum_title_aot.so");
+            if (module == null && manifest != null)
+                module = new File(manifest.getParentFile(), "triaevum_title_aot.so");
             return manifest != null && manifest.isFile() && module.isFile();
         } catch (Exception error) { return false; }
     }
 
     private boolean hasLocalInputs() {
-        File[] entries = new File(getFilesDir(), "native-data/verified-inputs").listFiles();
+        File[] entries = new File(PreparedGameStorage.rootOrThrow(this), "native-data/verified-inputs").listFiles();
         if (entries != null) for (File entry : entries)
             if (entry.getName().matches("[0-9a-f]{64}") && new File(entry, "receipt.json").isFile()) return true;
         return false;
@@ -100,22 +104,51 @@ public class RomSetupActivity extends Activity {
         if (!getIntent().getBooleanExtra("reprepare-rom", false) && GameSession.resume(this)) return;
         LinearLayout check = new LinearLayout(this); check.setOrientation(LinearLayout.VERTICAL);
         check.setPadding(dp(24),dp(24),dp(24),dp(24)); check.setBackgroundColor(Color.BLACK);
-        TextView status = text("Checking graphics compatibility…",18,false); driverStatus=status; check.addView(status);
-        Button drivers = button("Choose custom driver");
+        TextView status = text("Comprobando la compatibilidad gráfica…",18,false); driverStatus=status; check.addView(status);
+        Button drivers = button("Elegir controlador gráfico personalizado");
         drivers.setOnClickListener(v -> GraphicsDriver.choose(this)); check.addView(drivers);
-        Button system = button("Use system driver");
+        Button system = button("Usar controlador del sistema");
         system.setOnClickListener(v -> { GraphicsDriver.useSystem(this); recreate(); }); check.addView(system);
+        retryStorage = button("Reintentar migración del almacenamiento");
+        retryStorage.setVisibility(View.GONE);
+        retryStorage.setOnClickListener(v -> showSetup(null));
+        check.addView(retryStorage);
         setContentView(check);
         try {
             GraphicsDriver.check(this,GraphicsDriver.read(this),result -> {
                 if(isDestroyed() || isFinishing())return;
                 if(result.containsKey("error")){status.setText(result.getString("error"));return;}
-                driverChecked=true; showSetup(state); if(!handingOff)resumeSetup();
+                driverChecked=true; showSetup(state);
             });
-        } catch(Exception error) { status.setText("The selected graphics driver is unavailable. Select System driver to recover."); }
+        } catch(Exception error) { status.setText("El controlador gráfico seleccionado no está disponible. Selecciona el controlador del sistema para recuperarlo."); }
     }
 
     private void showSetup(Bundle state) {
+        if (storageMigrationRunning || storageMigrationComplete) return;
+        storageMigrationRunning = true;
+        driverStatus.setText("Comprobando el almacenamiento del juego preparado y conservando los datos existentes…");
+        new Thread(() -> {
+            String failure = null;
+            try { PreparedGameStorage.migrateLegacy(this); }
+            catch (Exception error) {
+                failure = error.getMessage() == null ? "No se pudo migrar el almacenamiento del juego preparado." : error.getMessage();
+            }
+            String result = failure;
+            runOnUiThread(() -> {
+                storageMigrationRunning = false;
+                if (result != null) {
+                    driverStatus.setText(result + " Se conservaron los datos preparados existentes.");
+                    retryStorage.setVisibility(View.VISIBLE);
+                    return;
+                }
+                storageMigrationComplete = true;
+                showSetupReady(state);
+                if (!handingOff) resumeSetup();
+            });
+        }, "prepared-game-storage-migration").start();
+    }
+
+    private void showSetupReady(Bundle state) {
         StartupDiagnostics.stage(this, "launcher / checking prepared ROM");
         boolean updating = ready(this);
         boolean requested = getIntent().getBooleanExtra("reprepare-rom", false);
@@ -124,7 +157,7 @@ public class RomSetupActivity extends Activity {
         String checkError = null;
         if (updating || hasLocalInputs()) {
             try { requiredUpdate = !updating || !PreparationUpdate.current(this); }
-            catch (Exception error) { requiredUpdate = true; checkError = "The preparation manifest is incomplete. Install the complete app package and try again."; }
+            catch (Exception error) { requiredUpdate = true; checkError = "El manifiesto de preparación está incompleto. Instala el paquete completo de la aplicación e inténtalo de nuevo."; }
         }
         if (updating && !requested && !running && !requiredUpdate) { launchGame(); return; }
         automaticUpdate = requiredUpdate && !requested;
@@ -142,30 +175,30 @@ public class RomSetupActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); root.addView(scroll, new LinearLayout.LayoutParams(0, -1, .60f));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(20), 0, 0, 0); scroll.addView(panel);
         add(panel, text("Ocarina ReTuned", 34, true), 0);
-        add(panel, text(updating || requiredUpdate ? "Game preparation" : "First-time setup", 22, false), 12);
-        message = text("Choose your clean, decrypted Ocarina of Time 3D USA or European ROM (.3ds or .cci). Preparation runs entirely on this device. First-time setup can take some time.", 18, false); add(panel, message, 12);
+        add(panel, text(updating || requiredUpdate ? "Preparación del juego" : "Configuración inicial", 22, false), 12);
+        message = text("Elige una ROM limpia y descifrada de Ocarina of Time 3D de EE. UU. o Europa (.3ds o .cci). La preparación se realiza íntegramente en este dispositivo y puede tardar un poco la primera vez.", 18, false); add(panel, message, 12);
         if (updating || requiredUpdate) message.setText(hasLocalInputs()
-            ? "Apply the latest game fixes using the game inputs already on this device. Your saves, textures, and settings are preserved."
-            : "This upgrade needs your ROM once to update the prepared game. Your saves, textures, and settings are preserved.");
+            ? "Aplica las últimas correcciones usando los archivos del juego que ya están en este dispositivo. Se conservarán tus partidas, texturas y ajustes."
+            : "Esta actualización necesita tu ROM una vez para actualizar el juego preparado. Se conservarán tus partidas, texturas y ajustes.");
         if (checkError != null) message.setText(checkError);
         spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); spinner.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(111, 168, 255))); spinner.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(28, 44, 66))); spinner.setMax(PreparationProgress.MAX); spinner.setIndeterminate(false); spinner.setMinimumHeight(dp(12)); spinner.setVisibility(View.GONE); add(panel, spinner, 14);
         progressDetails = text("", 17, false); progressDetails.setVisibility(View.GONE); add(panel, progressDetails, 8);
-        update = button("Update prepared game");
+        update = button("Actualizar juego preparado");
         update.setVisibility(hasLocalInputs() ? View.VISIBLE : View.GONE);
         update.setOnClickListener(view -> beginUpdate());
         add(panel, update, 18);
-        choose = button("Choose ROM"); choose.setOnClickListener(view -> {
+        choose = button("Elegir ROM"); choose.setOnClickListener(view -> {
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             try { startActivityForResult(picker, PICK_ROM); }
-            catch (ActivityNotFoundException error) { message.setText("No file picker is available on this device."); }
+            catch (ActivityNotFoundException error) { message.setText("No hay un selector de archivos disponible en este dispositivo."); }
         }); add(panel, choose, 18);
-        start = button(updating ? "Back to startup" : "Continue to startup"); start.setVisibility(updating && !requiredUpdate ? View.VISIBLE : View.GONE); start.setOnClickListener(view -> launchGame()); add(panel, start, 12);
-        cancel = button("Cancel setup"); cancel.setVisibility(View.GONE); cancel.setOnClickListener(view -> requestCancel()); add(panel, cancel, 12);
-        Button saves = button("Manage save files"); saves.setOnClickListener(view -> { if(!busy)SaveFiles.open(this); }); add(panel, saves, 12);
-        add(panel, text("Your original ROM, saves, and controller settings will not be replaced.", 15, false), 18);
-        Button diagnostics = button("Startup diagnostics"); diagnostics.setOnClickListener(view -> startActivity(new Intent(this, StartupDiagnosticsActivity.class))); add(panel, diagnostics, 12);
-        Button driver = button("Choose custom driver"); driver.setOnClickListener(view -> { if(!busy)GraphicsDriver.choose(this); }); add(panel, driver, 12);
+        start = button(updating ? "Volver al inicio" : "Continuar al inicio"); start.setVisibility(updating && !requiredUpdate ? View.VISIBLE : View.GONE); start.setOnClickListener(view -> launchGame()); add(panel, start, 12);
+        cancel = button("Cancelar configuración"); cancel.setVisibility(View.GONE); cancel.setOnClickListener(view -> requestCancel()); add(panel, cancel, 12);
+        Button saves = button("Administrar partidas"); saves.setOnClickListener(view -> { if(!busy)SaveFiles.open(this); }); add(panel, saves, 12);
+        add(panel, text("La ROM original, las partidas y los ajustes del mando no se reemplazarán.", 15, false), 18);
+        Button diagnostics = button("Diagnóstico de inicio"); diagnostics.setOnClickListener(view -> startActivity(new Intent(this, StartupDiagnosticsActivity.class))); add(panel, diagnostics, 12);
+        Button driver = button("Elegir controlador gráfico personalizado"); driver.setOnClickListener(view -> { if(!busy)GraphicsDriver.choose(this); }); add(panel, driver, 12);
         setContentView(root); choose.requestFocus();
         StartupDiagnostics.stage(this, "ROM chooser ready");
     }
@@ -174,7 +207,7 @@ public class RomSetupActivity extends Activity {
         ignorePreviousStatus = false; latestProgress = null; starting = true;
         requestedAt = System.currentTimeMillis();
         progressDetails.setVisibility(View.GONE); spinner.setProgress(0);
-        showStatus("starting", "Updating from the verified game inputs on this device…");
+        showStatus("starting", "Actualizando con los archivos del juego verificados en este dispositivo…");
         startForegroundService(new Intent(this, RomPreparationService.class).putExtra("reuse-inputs", true));
     }
     private boolean canLaunch() {
@@ -190,7 +223,7 @@ public class RomSetupActivity extends Activity {
     }
     private void requestCancel() {
         startService(new Intent(this, RomPreparationService.class).setAction(RomPreparationService.CANCEL));
-        message.setText("Cancelling after the current preparation stage..."); cancel.setEnabled(false);
+        message.setText("Se cancelará al terminar la fase de preparación actual…"); cancel.setEnabled(false);
     }
     private void showStatus(String stage, String value) {
         if (message == null || stage == null) return;
@@ -208,7 +241,7 @@ public class RomSetupActivity extends Activity {
         start.setVisibility(!busy && canLaunch() ? View.VISIBLE : View.GONE);
         update.setVisibility(!busy && hasLocalInputs() ? View.VISIBLE : View.GONE);
         choose.setVisibility(busy ? View.GONE : View.VISIBLE);
-        choose.setText(complete ? "Prepare ROM again" : "Choose ROM");
+        choose.setText(complete ? "Preparar ROM de nuevo" : "Elegir ROM");
         if (complete && automaticUpdate && canLaunch()) launchGame();
         if (complete) start.requestFocus();
     }
@@ -221,7 +254,7 @@ public class RomSetupActivity extends Activity {
         String step = PreparationProgress.step(stage);
         String detail = step;
         if (latestProgress.has("started_at"))
-            detail += (detail.isEmpty() ? "" : " · ") + "Elapsed " + PreparationProgress.duration(elapsed);
+            detail += (detail.isEmpty() ? "" : " · ") + "Tiempo transcurrido: " + PreparationProgress.duration(elapsed);
         if (busy) {
             long remaining = PreparationProgress.remaining(Math.max(0, now - latestProgress.optLong("stage_started_at", now)),
                 latestProgress.optLong("completed", -1), latestProgress.optLong("total", -1), latestProgress.optLong("previous_duration", -1));
@@ -248,7 +281,7 @@ public class RomSetupActivity extends Activity {
         spinner.setProgress(0);
         starting = true;
         requestedAt = System.currentTimeMillis();
-        showStatus("starting", "Preparing your ROM on this device...");
+        showStatus("starting", "Preparando la ROM en este dispositivo…");
         startForegroundService(new Intent(this, RomPreparationService.class).putExtra("uri", uri.toString()));
     }
     @Override protected void onResume() {
@@ -269,13 +302,14 @@ public class RomSetupActivity extends Activity {
     }
     private void restoreProgress() {
         try {
-            JSONObject saved = new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(), "rom-setup-status.json").toPath()), StandardCharsets.UTF_8));
+            JSONObject saved = new JSONObject(new String(java.nio.file.Files.readAllBytes(
+                new File(PreparedGameStorage.rootOrThrow(this), "rom-setup-status.json").toPath()), StandardCharsets.UTF_8));
             if (saved.optLong("started_at", 0) < requestedAt) return;
             latestProgress = saved;
             String stage = saved.getString("stage");
             boolean active = preparationRunning();
             if (!active && !stage.equals("complete") && !stage.equals("error") && !stage.equals("cancelled"))
-                showStatus("error", "The previous setup was interrupted. Choose your ROM again to retry; your saves are unchanged.");
+                showStatus("error", "La configuración anterior se interrumpió. Vuelve a elegir la ROM para reintentarlo; tus partidas no han cambiado.");
             else showStatus(stage, saved.getString("message"));
         } catch (Exception ignored) { }
     }

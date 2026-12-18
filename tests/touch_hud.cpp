@@ -89,4 +89,11 @@ int main(){
   auto a=old;assert(PlaceTouchAction(a,anchors[0],aspect));
   const auto c=HudQuadCenter(a,1);assert(std::abs((c[0]-200)/canvasWidth+.5f-anchors[0].X)<.00001f);
  }
+ SetTouchHudDisplay(2400.f,1080.f);
+ const float physicalAspect=TouchHudAspect.load();
+ assert(std::abs(physicalAspect-20.f/9.f)<.00001f);
+ const auto physicalRight=TouchHudPoint({.9f,.7f,true},physicalAspect);
+ const auto touchRight=TouchHudWindowPoint(physicalRight[0],physicalRight[1],physicalAspect);
+ assert(std::abs(touchRight[0]-360.f)<.0001f);
+ assert(std::abs(touchRight[1]-168.f)<.0001f);
 }

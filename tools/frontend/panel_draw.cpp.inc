@@ -46,19 +46,19 @@ void GraphicsSettingsPanel::Draw() {
         drawTabs("Language");ImGui::Spacing();
 #if defined(_WIN32)
         if(RetunedFrontend::RequestPortableMode) {
-            ImGui::SeparatorText("Portable mode");
+            ImGui::SeparatorText("Modo portable");
             if(RetunedFrontend::PortableModeActive) {
-                ImGui::TextWrapped("Portable mode is on. Game data is stored in the user folder beside the app. Move the whole app folder to keep your game with it.");
+                ImGui::TextWrapped("El modo portable está activado. Los datos se guardan en la carpeta de usuario junto a la aplicación. Mueve la carpeta completa para conservarlos.");
             } else {
-                ImGui::TextWrapped("Copy saves, settings, and prepared game data to a user folder beside the app. Your original data stays in AppData. External texture folders remain in their current locations.");
+                ImGui::TextWrapped("Copia las partidas, los ajustes y los datos preparados a una carpeta de usuario junto a la aplicación. Los datos originales seguirán en AppData y las carpetas externas de texturas no se moverán.");
                 ImGui::BeginDisabled(!RetunedFrontend::StartupVisible);
-                if(ImGui::Button("Enable portable mode..."))ImGui::OpenPopup("Enable portable mode?");
+                if(ImGui::Button("Activar modo portable..."))ImGui::OpenPopup("¿Activar modo portable?");
                 ImGui::EndDisabled();
-                if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Save and restart the app before changing data storage.");
-                if(ImGui::BeginPopupModal("Enable portable mode?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-                    ImGui::TextUnformatted("The app will close, copy and verify your data, then reopen.\nClose any other Ocarina ReTuned instances first.\nCopying large texture packs may take several minutes.");
-                    if(ImGui::Button("Copy data and restart")) {ImGui::CloseCurrentPopup();RetunedFrontend::RequestPortableMode();}
-                    ImGui::SameLine();if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
+                if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Guarda la partida y reinicia la aplicación antes de cambiar el almacenamiento.");
+                if(ImGui::BeginPopupModal("¿Activar modo portable?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::TextUnformatted("La aplicación se cerrará, copiará y verificará tus datos, y después volverá a abrirse.\nCierra antes cualquier otra instancia de Ocarina ReTuned.\nCopiar paquetes grandes de texturas puede tardar varios minutos.");
+                    if(ImGui::Button("Copiar datos y reiniciar")) {ImGui::CloseCurrentPopup();RetunedFrontend::RequestPortableMode();}
+                    ImGui::SameLine();if(ImGui::Button("Cancelar"))ImGui::CloseCurrentPopup();
                     ImGui::EndPopup();
                 }
             }
@@ -68,60 +68,60 @@ void GraphicsSettingsPanel::Draw() {
         RetunedFrontend::DrawAndroidRomPreparation();
 #endif
         if(RetunedFrontend::RequestGamePreparation){
-            ImGui::SeparatorText("Game preparation");
-            ImGui::TextWrapped("Update the prepared game using your ROM or verified local inputs. Saves, settings, and textures are preserved.");
+            ImGui::SeparatorText("Preparación del juego");
+            ImGui::TextWrapped("Actualiza el juego preparado con tu ROM o los archivos locales verificados. Se conservarán las partidas, los ajustes y las texturas.");
             ImGui::BeginDisabled(!RetunedFrontend::StartupVisible);
-            if(ImGui::Button("Update game preparation"))RetunedFrontend::RequestGamePreparation();
+            if(ImGui::Button("Actualizar preparación del juego"))RetunedFrontend::RequestGamePreparation();
             ImGui::EndDisabled();
-            if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Save your game and reopen the app, then choose this option before starting gameplay.");
+            if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Guarda la partida y vuelve a abrir la aplicación; después elige esta opción antes de empezar a jugar.");
         }
 #ifdef __APPLE__
-        ImGui::SeparatorText("iCloud saves");
+        ImGui::SeparatorText("Partidas de iCloud");
         bool cloudEnabled=RetunedSaveSyncEnabled();
-        if(RetunedFrontend::Toggle("Sync game saves with iCloud",&cloudEnabled))RetunedSaveSyncSetEnabled(cloudEnabled);
+        if(RetunedFrontend::Toggle("Sincronizar partidas con iCloud",&cloudEnabled))RetunedSaveSyncSetEnabled(cloudEnabled);
         char cloudStatus[384];RetunedSaveSyncStatus(cloudStatus,sizeof(cloudStatus));
         ImGui::TextWrapped("%s",cloudStatus);
-        if(cloudEnabled && ImGui::Button("Sync now"))RetunedSaveSyncRequest();
+        if(cloudEnabled && ImGui::Button("Sincronizar ahora"))RetunedSaveSyncRequest();
         if(RetunedSaveSyncConflict()) {
-            ImGui::TextWrapped("Your devices have different progress. Previous saves are backed up before replacement.");
+            ImGui::TextWrapped("Tus dispositivos tienen avances distintos. Se hará una copia de seguridad antes de reemplazar las partidas.");
             ImGui::BeginDisabled(!RetunedFrontend::StartupVisible);
-            if(ImGui::Button("Use this device's saves"))RetunedSaveSyncResolve(false);
-            if(ImGui::Button("Use iCloud saves"))RetunedSaveSyncResolve(true);
+            if(ImGui::Button("Usar las partidas de este dispositivo"))RetunedSaveSyncResolve(false);
+            if(ImGui::Button("Usar las partidas de iCloud"))RetunedSaveSyncResolve(true);
             ImGui::EndDisabled();
-            if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Restart to the app startup screen to choose saves safely.");
+            if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Vuelve a la pantalla de inicio de la aplicación para elegir las partidas de forma segura.");
         }
-        ImGui::TextWrapped("Only game saves sync. Graphics, controls and texture folders stay on this device.");
+        ImGui::TextWrapped("Solo se sincronizan las partidas. Los gráficos, controles y carpetas de texturas permanecen en este dispositivo.");
 #endif
         auto config=Ship::Context::GetRawInstance()->GetConfig();
         RetunedFrontend::DrawPlatformDisplaySettings(config,RetunedFrontend::Toggle);
-        ImGui::SeparatorText("Menu");
-        ImGui::SliderFloat("Menu size",&RetunedFrontend::MenuSize,.8f,1.25f,"%.2fx");
+        ImGui::SeparatorText("Menú");
+        ImGui::SliderFloat("Tamaño del menú",&RetunedFrontend::MenuSize,.8f,1.25f,"%.2fx");
         bool saveSize=ImGui::IsItemDeactivatedAfterEdit();
-        if(ImGui::Button("Reset menu size")){RetunedFrontend::MenuSize=1.f;saveSize=true;}
+        if(ImGui::Button("Restablecer tamaño del menú")){RetunedFrontend::MenuSize=1.f;saveSize=true;}
         if(saveSize){config->SetFloat("Interface.Scale",RetunedFrontend::MenuSize);config->Save();}
-        if(mobile && ImGui::CollapsingHeader("Save states"))drawTabs("Save states");
+        if(mobile && ImGui::CollapsingHeader("Estados de guardado"))drawTabs("Save states");
         break;
       }
       case SettingsPage::Controls:
-        if(ImGui::CollapsingHeader("Game control options")){drawTabs("Reframed controls");ImGui::Separator();}
-        drawTabs("Controls");break;
+        if(ImGui::CollapsingHeader("Opciones de control del juego")){drawTabs("Reframed controls");ImGui::Separator();}
+        drawTabs("Controles");break;
       case SettingsPage::Touch:RetunedFrontend::DrawTouchSettings();break;
       case SettingsPage::Graphics:
 #ifdef RETUNED_SWITCH_DEKO
         DrawSettingsSections({&GraphicsSettingsPanel::DrawMotionSettings});
         drawTabs("Camera");
         ImGui::TextWrapped("Switch output: 1280 x 720. Desktop effects and display modes are unavailable.");
-        ImGui::SeparatorText("Custom textures");DrawTextureSettings();
+        ImGui::SeparatorText("Texturas personalizadas");DrawTextureSettings();
 #else
         if(!mobile)DrawPresetSelector();
         DrawSettingsSections({&GraphicsSettingsPanel::DrawMotionSettings});
         drawTabs("Camera");
         DrawSettingsSections({&GraphicsSettingsPanel::DrawDisplaySettings,&GraphicsSettingsPanel::DrawAntialiasingSettings});
-        ImGui::SeparatorText("Custom textures");DrawTextureSettings();
+        ImGui::SeparatorText("Texturas personalizadas");DrawTextureSettings();
 #ifdef __ANDROID__
         RetunedFrontend::DrawAndroidGraphicsDriver();
 #endif
-        if(ImGui::CollapsingHeader("Lighting")){
+        if(ImGui::CollapsingHeader("Iluminación")){
             std::vector<std::shared_ptr<GraphicsSettingsPanelTab>> lighting;
             for(const auto& tab:SnapshotPanelTabs())if(tab->Group() && std::string_view(tab->Group())==kLightingSettingsGroup)lighting.push_back(tab);
             DrawLightingTab(lighting);
@@ -131,57 +131,57 @@ void GraphicsSettingsPanel::Draw() {
       case SettingsPage::Audio: {
         auto config=Ship::Context::GetRawInstance()->GetConfig();
         bool muted=Retuned::OutputMuted.load();
-        if(RetunedFrontend::Toggle("Mute audio",&muted)){
+        if(RetunedFrontend::Toggle("Silenciar audio",&muted)){
             Retuned::OutputMuted=muted;config->SetBool("Audio.Muted",muted);config->Save();
         }
         float volume=Retuned::OutputVolume.load()*100.f;
-        if(ImGui::SliderFloat("Volume",&volume,0.f,100.f,"%.0f%%"))Retuned::OutputVolume=volume/100.f;
+        if(ImGui::SliderFloat("Volumen",&volume,0.f,100.f,"%.0f%%"))Retuned::OutputVolume=volume/100.f;
         if(ImGui::IsItemDeactivatedAfterEdit()){config->SetFloat("Audio.Volume",Retuned::OutputVolume.load());config->Save();}
-        ImGui::TextWrapped("Controls all game sound. Your device volume remains separate.");
+        ImGui::TextWrapped("Controla todo el sonido del juego. El volumen del dispositivo se ajusta por separado.");
         break;
       }
       case SettingsPage::Hud: {
-        ImGui::SeparatorText("Dialogue");
+        ImGui::SeparatorText("Diálogos");
         auto config=Ship::Context::GetRawInstance()->GetConfig();
         int weight=config->GetString("Interface.DialogueFontWeight","bold")=="regular" ? 0 : 1;
         ImGui::BeginDisabled(!RetunedFrontend::DialogueFontChoicesAvailable);
-        if(ImGui::Combo("Dialogue font",&weight,"Regular\0Bold\0")) {
+        if(ImGui::Combo("Fuente de diálogo",&weight,"Normal\0Negrita\0")) {
             config->SetString("Interface.DialogueFontWeight",weight==0 ? "regular" : "bold");
             config->Save();
         }
         ImGui::EndDisabled();
         if(!RetunedFrontend::DialogueFontChoicesAvailable)
-            ImGui::TextWrapped("Update game setup to enable both dialogue fonts.");
+            ImGui::TextWrapped("Actualiza la configuración del juego para activar ambas fuentes de diálogo.");
         else if(RetunedFrontend::ActiveDialogueFontWeight!=(weight==0 ? "regular" : "bold"))
-            ImGui::TextWrapped("Restart the app to apply your dialogue font. Save your game first.");
-        else ImGui::TextWrapped("Regular and Bold use the same sharp dialogue rendering.");
+            ImGui::TextWrapped("Reinicia la aplicación para aplicar la fuente de diálogo. Guarda la partida antes.");
+        else ImGui::TextWrapped("Las fuentes normal y negrita usan el mismo renderizado nítido.");
         ImGui::Separator();drawTabs("HUD");break;
       }
       case SettingsPage::QualityOfLife:
-        ImGui::SeparatorText("Link movement");drawTabs("Quality of life");break;
+        ImGui::SeparatorText("Movimiento de Link");drawTabs("Quality of life");break;
       case SettingsPage::Cheats:RetunedFrontend::DrawCheats();break;
       case SettingsPage::Randomizer:RetunedFrontend::DrawRandomizerSettings();break;
       case SettingsPage::Mods:
 #ifdef __ANDROID__
         RetunedFrontend::DrawAndroidMods();
 #else
-        ImGui::SeparatorText("Player appearance");
+        ImGui::SeparatorText("Aspecto del personaje");
         if(RetunedFrontend::RequestPlayerModels) {
-          ImGui::TextWrapped("Import a player-model PAK for child or adult Link, or restore Original Link.");
+          ImGui::TextWrapped("Importa un archivo PAK del modelo de Link niño o adulto, o restaura el modelo original.");
           ImGui::BeginDisabled(!RetunedFrontend::StartupVisible);
-          if(ImGui::Button("PAK Importer"))RetunedFrontend::RequestPlayerModels();
+          if(ImGui::Button("Importar PAK"))RetunedFrontend::RequestPlayerModels();
           ImGui::EndDisabled();
-          if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Save your game and reopen the app to change models before gameplay.");
+          if(!RetunedFrontend::StartupVisible)ImGui::TextWrapped("Guarda la partida y vuelve a abrir la aplicación para cambiar los modelos antes de jugar.");
         } else {
-          ImGui::TextWrapped("Choose child and adult player-model PAKs in desktop game preparation, then install or copy the prepared game to this device.");
+          ImGui::TextWrapped("Elige los archivos PAK de los modelos niño y adulto durante la preparación en el ordenador; después instala o copia aquí el juego preparado.");
         }
 #endif
         break;
       case SettingsPage::About:
-        ImGui::TextUnformatted("Ocarina ReTuned");ImGui::TextDisabled("0.6.6 Preview");
-        ImGui::Spacing();ImGui::TextWrapped("Ocarina of Time 3D with the Reframed single-screen HUD.");
-        ImGui::SeparatorText("Contributors");
-        ImGui::TextWrapped("Upstream engine credits: TriAevum by coccofresco. Uses libultraship, SDL, Dear ImGui and MoltenVK on Apple devices. Interface fonts: Fira Sans, Fira Sans Condensed, and Alegreya SC (SIL Open Font License).");
+        ImGui::TextUnformatted("Ocarina ReTuned");ImGui::TextDisabled("Vista previa 0.6.6");
+        ImGui::Spacing();ImGui::TextWrapped("Ocarina of Time 3D con el HUD de una sola pantalla de Reframed.");
+        ImGui::SeparatorText("Colaboradores");
+        ImGui::TextWrapped("Motor original: TriAevum, de coccofresco. Usa libultraship, SDL, Dear ImGui y MoltenVK en dispositivos Apple. Fuentes: Fira Sans, Fira Sans Condensed y Alegreya SC (licencia SIL Open Font).");
         break;
       case SettingsPage::SaveStates:drawTabs("Save states");break;
       case SettingsPage::SaveFiles:

@@ -21,8 +21,8 @@ public final class RandomizerRestartActivity extends Activity {
         if(!running) {
             startActivity(new Intent(this,RetunedGameActivity.class));finish();
         } else if(SystemClock.uptimeMillis()<deadline)handler.postDelayed(this::check,100);
-        else new AlertDialog.Builder(this).setMessage("The previous game is still closing. Close and reopen the app to continue. Your saves are unchanged.")
-            .setPositiveButton("OK",(dialog,which)->finish()).show();
+        else new AlertDialog.Builder(this).setMessage("El juego anterior todavía se está cerrando. Cierra y vuelve a abrir la aplicación para continuar. Tus partidas no han cambiado.")
+            .setPositiveButton("Aceptar",(dialog,which)->finish()).show();
     }
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();if(isFinishing())android.os.Process.killProcess(android.os.Process.myPid());}
 }
