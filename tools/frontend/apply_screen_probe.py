@@ -4,6 +4,37 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'reframed'))
 from apply_native_port import edit
 
+def apply_scanout_probe(backend):
+ android_before='''        const auto presentation = FitNativePicaPresentation(
+            mSwapchainExtent.width, mSwapchainExtent.height,
+#if defined(__ANDROID__)
+            static_cast<float>(display.Width),
+            static_cast<float>(display.Height));
+#else
+            static_cast<float>(display.Height),
+            static_cast<float>(display.Width));
+#endif'''
+ probe='''\n        if(RetunedFrontend::ScreenProbeEnabled()) {
+            const auto screens=RetunedFrontend::ScreenProbeLayout(
+                mSwapchainExtent.width,mSwapchainExtent.height);
+            const auto bounds=RetunedFrontend::ProbeScanoutScreen==RetunedFrontend::GameScreen::Lower?screens.Lower:screens.Top;
+            const auto fitted=RetunedFrontend::FitScreen(bounds,float(display.Height)/std::max(1.f,float(display.Width)));
+            presentation.X=fitted.X;presentation.Y=fitted.Y;
+            presentation.Width=fitted.Width;presentation.Height=fitted.Height;
+        }'''
+ android_after=android_before.replace('const auto presentation','auto presentation',1)+probe
+ before='''        const auto presentation = FitNativePicaPresentation(
+            mSwapchainExtent.width, mSwapchainExtent.height,
+            static_cast<float>(display.Height),
+            static_cast<float>(display.Width));'''
+ after=before.replace('const auto presentation','auto presentation',1)+probe
+ source=backend.read_text()
+ if android_after not in source and after not in source:
+  if android_before in source:
+   edit(backend,android_before,android_after)
+  else:
+   edit(backend,before,after)
+
 def apply(engine):
  engine=Path(engine);source=Path(__file__).parent
  include=engine/'runtime/three_ds_recomp/include/fast/oot3d'
@@ -27,21 +58,7 @@ def apply(engine):
             (transfer.PresentationMode == GfxNativePicaPresentationMode::AlphaOverlay ||
              (RetunedFrontend::ScreenProbeEnabled() &&
               RetunedFrontend::ProbeScanoutScreen == RetunedFrontend::GameScreen::Lower));''')
- edit(backend,'''        const auto presentation = FitNativePicaPresentation(
-            mSwapchainExtent.width, mSwapchainExtent.height,
-            static_cast<float>(display.Height),
-            static_cast<float>(display.Width));''','''        auto presentation = FitNativePicaPresentation(
-            mSwapchainExtent.width, mSwapchainExtent.height,
-            static_cast<float>(display.Height),
-            static_cast<float>(display.Width));
-        if(RetunedFrontend::ScreenProbeEnabled()) {
-            const auto screens=RetunedFrontend::ScreenProbeLayout(
-                mSwapchainExtent.width,mSwapchainExtent.height);
-            const auto bounds=RetunedFrontend::ProbeScanoutScreen==RetunedFrontend::GameScreen::Lower?screens.Lower:screens.Top;
-            const auto fitted=RetunedFrontend::FitScreen(bounds,float(display.Height)/std::max(1.f,float(display.Width)));
-            presentation.X=fitted.X;presentation.Y=fitted.Y;
-            presentation.Width=fitted.Width;presentation.Height=fitted.Height;
-        }''')
+ apply_scanout_probe(backend)
  runtime=engine/'tools/oot3d/native_game_runtime'
  frame=runtime/'oot3d_native_a32_window_frame.cpp'
  text=frame.read_text()

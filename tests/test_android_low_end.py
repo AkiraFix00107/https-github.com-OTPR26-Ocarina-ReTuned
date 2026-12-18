@@ -9,6 +9,11 @@ spec = importlib.util.spec_from_file_location('android_low_end', MODULE)
 low_end = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(low_end)
 
+SCREEN_PROBE_MODULE = MODULE.parents[1] / 'frontend/apply_screen_probe.py'
+screen_probe_spec = importlib.util.spec_from_file_location('screen_probe', SCREEN_PROBE_MODULE)
+screen_probe = importlib.util.module_from_spec(screen_probe_spec)
+screen_probe_spec.loader.exec_module(screen_probe)
+
 
 class AndroidLowEndShaderTests(unittest.TestCase):
     def test_android_uses_uber_and_never_completes_specialized_shaders_inline(self):
@@ -84,13 +89,26 @@ class AndroidLowEndShaderTests(unittest.TestCase):
             first_draw = draw.read_text()
             first_header = header.read_text()
             first_pipelines = pipelines.read_text()
-            first_display = display.read_text()
             low_end._apply_low_end_shader_fallback(root)
 
             self.assertEqual(lifecycle.read_text(), first_lifecycle)
             self.assertEqual(draw.read_text(), first_draw)
             self.assertEqual(header.read_text(), first_header)
             self.assertEqual(pipelines.read_text(), first_pipelines)
+            self.assertEqual(
+                display.read_text(),
+                '        const auto presentation = FitNativePicaPresentation(\n'
+                '            mSwapchainExtent.width, mSwapchainExtent.height,\n'
+                '#if defined(__ANDROID__)\n'
+                '            static_cast<float>(display.Width),\n'
+                '            static_cast<float>(display.Height));\n'
+                '#else\n'
+                '            static_cast<float>(display.Height),\n'
+                '            static_cast<float>(display.Width));\n'
+                '#endif\n')
+            screen_probe.apply_scanout_probe(display)
+            first_display = display.read_text()
+            screen_probe.apply_scanout_probe(display)
             self.assertEqual(display.read_text(), first_display)
             self.assertIn('#if defined(__ANDROID__)\n    mNativePicaPreparationMode = NativePicaPreparationMode::Uber;', first_lifecycle)
             self.assertIn('backgroundAcquisition', first_draw)
@@ -124,6 +142,7 @@ class AndroidLowEndShaderTests(unittest.TestCase):
                 first_pipelines)
             self.assertIn('static_cast<float>(display.Width)', first_display)
             self.assertIn('static_cast<float>(display.Height)', first_display)
+            self.assertIn('RetunedFrontend::ScreenProbeEnabled()', first_display)
 
 
 if __name__ == '__main__':
